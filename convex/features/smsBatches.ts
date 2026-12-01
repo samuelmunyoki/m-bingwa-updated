@@ -2,14 +2,15 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
+import { spentSoFar } from "./smsWallet";
+import { PRICE_PER_PART } from "./smsPricing";
 
 // Bulk SMS sending on the M-Bingwa built-in route. Money rules:
 //  - the wallet is charged once, inside createBatch, together with creating the batch
 //  - a repeat of the same requestId returns the existing batch (never a second charge)
 //  - numbers we never handed to the SMS company are refunded once, inside finishBatch
 //  - once the SMS company has accepted a number there is no refund
-// Price, part sizes and limits live here in one place (same values as the app's SmsRules).
-const PRICE_PER_PART = 0.3;
+// Part sizes and limits live here (same values as the app's SmsRules). The price lives in smsPricing.ts.
 const PLAIN_PART_LIMIT = 160;
 const SPECIAL_PART_LIMIT = 70;
 const MAX_PARTS = 10;
@@ -28,7 +29,7 @@ const nextCheckDelay = (ageMs: number): number => {
 };
 
 // failureReason prefix for numbers the SMS company said no to (see abandonRemaining)
-const REJECTED_PREFIX = "Rejected: ";
+export const REJECTED_PREFIX = "Rejected: ";
 
 // Text for a number we never handed over. Only the built-in route refunds (the wallet was charged).
 const notSentText = (refunded: boolean, detail?: string) =>
@@ -203,7 +204,8 @@ export const createBatch = internalMutation({
       createdAt: now,
       source: args.source,
     });
-    await ctx.db.patch(wallet._id, { balance: newBalance, updatedAt: now });
+    const spentBefore = await spentSoFar(ctx, wallet, args.userId);
+    await ctx.db.patch(wallet._id, { balance: newBalance, spent: round2(spentBefore + cost), updatedAt: now });
     await ctx.db.insert("smsWalletLedger", {
       userId: args.userId,
       type: "DEBIT",
@@ -445,7 +447,12 @@ export const finishBatch = internalMutation({
           .first();
         const newBalance = round2((wallet?.balance ?? 0) + refunded);
         if (wallet) {
-          await ctx.db.patch(wallet._id, { balance: newBalance, updatedAt: now });
+          const spentBefore = await spentSoFar(ctx, wallet, batch.userId);
+          await ctx.db.patch(wallet._id, {
+            balance: newBalance,
+            spent: round2(Math.max(0, spentBefore - refunded)),
+            updatedAt: now,
+          });
         } else {
           await ctx.db.insert("smsWallets", { userId: batch.userId, balance: newBalance, updatedAt: now });
         }
@@ -664,7 +671,7 @@ export const listResumable = internalQuery({
   },
 });
 
-const batchSummary = (b: {
+export const batchSummary = (b: {
   _id: any;
   createdAt: number;
   route: string;
