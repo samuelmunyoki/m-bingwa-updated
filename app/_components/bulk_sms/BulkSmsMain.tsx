@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { MessageSquareText, ArrowLeft, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -16,9 +16,16 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { VcfReport, count, ksh, newRequestId, partsFor } from "@/lib/bulkSms";
+import ProvidersTab, { ProviderInfo } from "./ProvidersTab";
+import ComposeTab from "./ComposeTab";
+import ReviewTab from "./ReviewTab";
 
-// Bulk SMS on the website. Same data as the phone app: the wallet, History and batches belong to the
-// selected phone profile (userId here is that profile's id), so both always show the same thing.
+// Bulk SMS on the website. Same data as the phone app: the wallet, History, providers and batches
+// belong to the selected phone profile (userId here is that profile's id), so both always show the
+// same thing, and a change on one shows on the other.
+
+type Tab = "providers" | "compose" | "review" | "history";
 
 interface Batch {
   id: string;
@@ -37,10 +44,6 @@ interface Batch {
 interface BatchDetail extends Batch {
   failureReasons: { reason: string; count: number }[];
 }
-
-const ksh = (n: number) =>
-  "KSh " + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const count = (n: number) => n.toLocaleString("en-US");
 
 const routeName = (route: string) =>
   route === "BYTEWAVE" ? "Bytewave" : route === "TEXTSMS" ? "TextSMS" : "M-Bingwa";
@@ -67,15 +70,78 @@ const paid = (b: Batch): number | null =>
 
 export default function BulkSmsMain({ userId }: { userId: string }) {
   const { isAuthenticated } = useConvexAuth();
-  const wallet = useQuery(api.features.smsWeb.getWallet, isAuthenticated ? { profileId: userId } : "skip");
+  const arg = isAuthenticated ? { profileId: userId } : "skip";
+  const wallet = useQuery(api.features.smsWeb.getWallet, arg);
   const batches = useQuery(
     api.features.smsWeb.listBatches,
     isAuthenticated ? { profileId: userId, limit: 50 } : "skip"
   ) as Batch[] | undefined;
+  const providers = useQuery(api.features.smsWeb.listProviders, arg) as ProviderInfo[] | undefined;
 
+  const [tab, setTab] = useState<Tab>("providers");
   const [openId, setOpenId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [stopId, setStopId] = useState<string | null>(null);
+
+  // Compose state lives here so it survives switching tabs (and live updates never touch it)
+  const [useOwnKeys, setUseOwnKeys] = useState(false);
+  const [typed, setTyped] = useState<string[]>([]);
+  const [vcf, setVcf] = useState<VcfReport | null>(null);
+  const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  // One unique code per send, kept if a send fails on a bad connection so pressing Send again can
+  // never charge twice; replaced when the message, numbers or route change.
+  const reqRef = useRef<{ id: string; fp: string } | null>(null);
+
   const deleteBatch = useMutation(api.features.smsWeb.deleteBatch);
+  const sendBatch = useMutation(api.features.smsWeb.sendBatch);
+  const stopBatch = useMutation(api.features.smsWeb.stopBatch);
+
+  const activeProvider = providers?.find((p) => p.isActive);
+  const recipients = Array.from(new Set([...typed, ...(vcf?.ready.map((r) => r.number) ?? [])]));
+  const sourceLabel =
+    typed.length > 0 && vcf ? "Typed numbers + VCF file" : vcf ? "VCF file" : typed.length > 0 ? "Typed numbers" : "—";
+  const parts = partsFor(message);
+
+  const goTo = (t: Tab) => {
+    setOpenId(null);
+    setTab(t);
+    setSendError(null);
+  };
+
+  const doSend = async () => {
+    const provider = useOwnKeys ? activeProvider?.provider : undefined;
+    const fp = JSON.stringify([message, recipients, provider ?? "BUILTIN"]);
+    if (!reqRef.current || reqRef.current.fp !== fp) reqRef.current = { id: newRequestId(), fp };
+    setSending(true);
+    setSendError(null);
+    try {
+      const res = await sendBatch({
+        profileId: userId,
+        requestId: reqRef.current.id,
+        message,
+        phones: recipients,
+        provider,
+      });
+      if (!res.ok) {
+        setSendError(res.error);
+        return;
+      }
+      reqRef.current = null;
+      toast.success(
+        res.duplicate ? "This send was already started." : `Sending to ${count(res.recipients)} recipient(s).`
+      );
+      setMessage("");
+      setTyped([]);
+      setVcf(null);
+      goTo("history");
+    } catch (e: any) {
+      setSendError(e?.message ?? "Could not send. Try again.");
+    } finally {
+      setSending(false);
+    }
+  };
 
   const doDelete = async () => {
     const id = confirmId;
@@ -94,10 +160,35 @@ export default function BulkSmsMain({ userId }: { userId: string }) {
     }
   };
 
+  const doStop = async () => {
+    const id = stopId;
+    setStopId(null);
+    if (!id) return;
+    try {
+      const res = await stopBatch({ profileId: userId, batchId: id });
+      if (!res.ok) {
+        toast.error(res.error ?? "Could not stop this batch.");
+        return;
+      }
+      toast.success(
+        res.cancelled ? `Stopped. ${count(res.cancelled)} number(s) were cancelled.` : "Stopped. Nothing was left to cancel."
+      );
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not stop this batch.");
+    }
+  };
+
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "providers", label: "Providers" },
+    { id: "compose", label: "Compose" },
+    { id: "review", label: "Review" },
+    { id: "history", label: "History" },
+  ];
+
   return (
     <div className="flex flex-1 h-full overflow-hidden px-1.5 md:px-0">
       <div className="px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 flex flex-col flex-1 w-full gap-2 overflow-hidden">
-        <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="flex items-center justify-between gap-2 mb-1">
           <div className="flex items-center gap-2">
             <MessageSquareText className="w-5 h-5 text-neutral-500" />
             <h2 className="text-lg text-neutral-600 dark:text-neutral-300 font-medium">Bulk SMS</h2>
@@ -107,24 +198,87 @@ export default function BulkSmsMain({ userId }: { userId: string }) {
             <span className="font-semibold text-emerald-600">{wallet ? ksh(wallet.balance) : "…"}</span>
           </div>
         </div>
-        <div className="border-b border-neutral-200 dark:border-neutral-700 mb-2" />
 
-        <div className="flex-1 overflow-y-auto">
-          {openId ? (
-            <BatchDetails
+        <div className="flex border-b border-neutral-200 dark:border-neutral-700">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => goTo(t.id)}
+              className={`flex-1 py-2 text-sm font-medium border-b-2 transition-colors ${
+                tab === t.id
+                  ? "border-emerald-600 text-emerald-700"
+                  : "border-transparent text-neutral-500 hover:text-neutral-700"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex-1 overflow-y-auto pt-2">
+          {tab === "providers" && (
+            <ProvidersTab
               userId={userId}
-              batchId={openId}
-              onBack={() => setOpenId(null)}
-              onDelete={() => setConfirmId(openId)}
-            />
-          ) : (
-            <HistoryList
-              batches={batches}
-              spent={wallet?.spent}
-              onOpen={setOpenId}
-              onDelete={setConfirmId}
+              providers={providers}
+              useOwnKeys={useOwnKeys}
+              setUseOwnKeys={setUseOwnKeys}
+              pricePerPart={wallet?.pricePerPart}
+              onContinue={() => goTo("compose")}
             />
           )}
+          {tab === "compose" && (
+            <ComposeTab
+              typed={typed}
+              setTyped={setTyped}
+              vcf={vcf}
+              setVcf={setVcf}
+              message={message}
+              setMessage={setMessage}
+              recipientCount={recipients.length}
+              onReview={() => {
+                if (useOwnKeys && !activeProvider) {
+                  toast.warning("Connect a provider and choose it for sending first, or switch to M-Bingwa built-in.");
+                  goTo("providers");
+                } else {
+                  goTo("review");
+                }
+              }}
+            />
+          )}
+          {tab === "review" && (
+            <ReviewTab
+              useOwnKeys={useOwnKeys}
+              providerLabel={activeProvider ? routeName(activeProvider.provider) : null}
+              recipientCount={recipients.length}
+              sourceLabel={sourceLabel}
+              message={message}
+              parts={parts}
+              pricePerPart={wallet?.pricePerPart}
+              balance={wallet?.balance}
+              sending={sending}
+              sendError={sendError}
+              onSend={doSend}
+              onBack={() => goTo("compose")}
+            />
+          )}
+          {tab === "history" &&
+            (openId ? (
+              <BatchDetails
+                userId={userId}
+                batchId={openId}
+                onBack={() => setOpenId(null)}
+                onDelete={() => setConfirmId(openId)}
+                onStop={() => setStopId(openId)}
+              />
+            ) : (
+              <HistoryList
+                batches={batches}
+                spent={wallet?.spent}
+                onOpen={setOpenId}
+                onDelete={setConfirmId}
+                onStop={setStopId}
+              />
+            ))}
         </div>
       </div>
 
@@ -141,6 +295,24 @@ export default function BulkSmsMain({ userId }: { userId: string }) {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={doDelete} className="bg-red-600 hover:bg-red-700 text-white">
               Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={stopId !== null} onOpenChange={(o: boolean) => !o && setStopId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Stop sending the rest?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Numbers not yet handed to the SMS company are cancelled (and refunded on the built-in route).
+              Messages already on their way cannot be recalled.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep sending</AlertDialogCancel>
+            <AlertDialogAction onClick={doStop} className="bg-red-600 hover:bg-red-700 text-white">
+              Stop
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -163,11 +335,13 @@ function HistoryList({
   spent,
   onOpen,
   onDelete,
+  onStop,
 }: {
   batches: Batch[] | undefined;
   spent: number | undefined;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
+  onStop: (id: string) => void;
 }) {
   const delivered = (batches ?? []).reduce((s, b) => s + b.delivered, 0);
   const failed = (batches ?? []).reduce((s, b) => s + b.failed, 0);
@@ -243,7 +417,7 @@ function HistoryList({
                   <b>{own ? "Own" : ksh(paid(b) ?? 0)}</b>
                 </span>
               </div>
-              {finished && (
+              {finished ? (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -254,6 +428,18 @@ function HistoryList({
                   }}
                 >
                   <Trash2 className="w-4 h-4" />
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-red-600"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onStop(b.id);
+                  }}
+                >
+                  Stop
                 </Button>
               )}
             </div>
@@ -269,11 +455,13 @@ function BatchDetails({
   batchId,
   onBack,
   onDelete,
+  onStop,
 }: {
   userId: string;
   batchId: string;
   onBack: () => void;
   onDelete: () => void;
+  onStop: () => void;
 }) {
   const detail = useQuery(api.features.smsWeb.getBatchDetail, { profileId: userId, batchId }) as
     | BatchDetail
@@ -335,9 +523,13 @@ function BatchDetails({
             )}
           </div>
 
-          {isFinished(detail.status) && (
+          {isFinished(detail.status) ? (
             <Button variant="destructive" className="w-full" onClick={onDelete}>
               Delete this batch
+            </Button>
+          ) : (
+            <Button variant="outline" className="w-full text-red-600" onClick={onStop}>
+              Stop sending the rest
             </Button>
           )}
         </>

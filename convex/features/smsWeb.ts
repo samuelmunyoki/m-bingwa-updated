@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import type { Auth } from "convex/server";
-import { query, mutation } from "../_generated/server";
+import { query, mutation, internalQuery } from "../_generated/server";
 import type { DatabaseReader } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { spentSoFar } from "./smsWallet";
@@ -13,20 +13,32 @@ import { batchSummary, REJECTED_PREFIX } from "./smsBatches";
 
 type Ctx = { db: DatabaseReader; auth: Auth };
 
+// Is this signed-in user (subject) the profile's owner or one of its additional owners?
+async function ownsProfile(db: DatabaseReader, profileId: string, subject: string): Promise<boolean> {
+  const profile = await db
+    .query("phoneProfiles")
+    .withIndex("by_profileId", (q) => q.eq("profileId", profileId))
+    .first();
+  if (!profile) return false;
+  return profile.ownerId === subject || !!profile.additionalOwnerIds?.includes(subject);
+}
+
 // The signed-in user must be the profile's owner or one of its additional owners.
 async function requireProfileOwner(ctx: Ctx, profileId: string): Promise<void> {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) throw new Error("Not signed in.");
-  const profile = await ctx.db
-    .query("phoneProfiles")
-    .withIndex("by_profileId", (q) => q.eq("profileId", profileId))
-    .first();
-  if (!profile) throw new Error("This phone profile was not found.");
-  const me = identity.subject;
-  if (profile.ownerId !== me && !profile.additionalOwnerIds?.includes(me)) {
+  if (!(await ownsProfile(ctx.db, profileId, identity.subject))) {
     throw new Error("You do not have access to this phone profile.");
   }
 }
+
+// Used by the website's connect-provider action (actions cannot read the database directly).
+export const isProfileOwner = internalQuery({
+  args: { profileId: v.string(), subject: v.string() },
+  handler: async (ctx, args): Promise<boolean> => ownsProfile(ctx.db, args.profileId, args.subject),
+});
+
+const providerValidator = v.union(v.literal("BYTEWAVE"), v.literal("TEXTSMS"));
 
 // { balance, spent, pricePerPart } for the selected phone profile.
 export const getWallet = query({
@@ -92,6 +104,87 @@ export const deleteBatch = mutation({
   handler: async (ctx, args): Promise<{ ok: boolean; error?: string }> => {
     await requireProfileOwner(ctx, args.profileId);
     return await ctx.runMutation(internal.features.smsBatches.deleteBatch, {
+      userId: args.profileId,
+      batchId: args.batchId,
+    });
+  },
+});
+
+// ─── Providers (own keys) ────────────────────────────────────────────────────
+// What the website may see: never the keys, only the masked end and the sender name.
+export const listProviders = query({
+  args: { profileId: v.string() },
+  handler: async (ctx, args) => {
+    await requireProfileOwner(ctx, args.profileId);
+    const rows = await ctx.db
+      .query("smsProviders")
+      .withIndex("by_userId", (q) => q.eq("userId", args.profileId))
+      .take(10);
+    return rows.map((p) => ({
+      provider: p.provider,
+      maskedKey: p.maskedKey,
+      senderId: p.senderId,
+      isActive: p.isActive,
+    }));
+  },
+});
+
+// "Use this for sending": only one provider is in use at a time.
+export const useProvider = mutation({
+  args: { profileId: v.string(), provider: providerValidator },
+  handler: async (ctx, args): Promise<{ ok: boolean; error?: string }> => {
+    await requireProfileOwner(ctx, args.profileId);
+    return await ctx.runMutation(internal.features.smsProviders.setActiveProvider, {
+      userId: args.profileId,
+      provider: args.provider,
+    });
+  },
+});
+
+export const disconnectProvider = mutation({
+  args: { profileId: v.string(), provider: providerValidator },
+  handler: async (ctx, args): Promise<{ ok: boolean }> => {
+    await requireProfileOwner(ctx, args.profileId);
+    return await ctx.runMutation(internal.features.smsProviders.deleteProvider, {
+      userId: args.profileId,
+      provider: args.provider,
+    });
+  },
+});
+
+// ─── Sending ─────────────────────────────────────────────────────────────────
+type SendResult =
+  | { ok: true; duplicate: boolean; batchId: string; recipients: number; parts: number; cost: number; balance: number }
+  | { ok: false; error: string };
+
+// Charge (built-in route) and start sending. Exactly the app's rules: the same requestId can never
+// send or charge twice, the server refuses a send the wallet cannot cover.
+export const sendBatch = mutation({
+  args: {
+    profileId: v.string(),
+    requestId: v.string(),
+    message: v.string(),
+    phones: v.array(v.string()),
+    provider: v.optional(providerValidator),
+  },
+  handler: async (ctx, args): Promise<SendResult> => {
+    await requireProfileOwner(ctx, args.profileId);
+    return await ctx.runMutation(internal.features.smsBatches.createBatch, {
+      userId: args.profileId,
+      requestId: args.requestId,
+      message: args.message,
+      phones: args.phones,
+      provider: args.provider,
+    });
+  },
+});
+
+// Stop: numbers not yet handed to the SMS company are cancelled (and refunded on the built-in route).
+export const stopBatch = mutation({
+  args: { profileId: v.string(), batchId: v.string() },
+  handler: async (ctx, args): Promise<{ ok: boolean; error?: string; cancelled?: number }> => {
+    await requireProfileOwner(ctx, args.profileId);
+    return await ctx.runMutation(internal.features.smsBatches.cancelBatch, {
       userId: args.profileId,
       batchId: args.batchId,
     });
