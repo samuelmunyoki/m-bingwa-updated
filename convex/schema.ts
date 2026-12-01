@@ -974,6 +974,9 @@ export default defineSchema({
   smsWallets: defineTable({
     userId: v.string(),
     balance: v.number(),
+    // Total ever spent on texts (charges minus refunds). Deleting History never changes it.
+    // Missing on wallets from before this field: worked out once from the wallet history.
+    spent: v.optional(v.number()),
     updatedAt: v.number(),
   }).index("by_userId", ["userId"]),
 

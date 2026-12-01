@@ -17,6 +17,7 @@ import {
   IconChartBar,
   IconForbid,
   IconSparkles,
+  IconMessages,
 } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@clerk/nextjs";
@@ -35,6 +36,7 @@ import SubscriptionMain from "@/app/_components/subscriptions/subscriptions";
 import USSD_DialerMain from "@/app/_components/ussd_dialer";
 import SchedulerMain from "@/app/_components/scheduler";
 import BlacklistMain from "@/app/_components/blacklist";
+import BulkSmsMain from "@/app/_components/bulk_sms/BulkSmsMain";
 import SettingsMain from "@/app/_components/settings";
 import StatisticsMain from "@/app/_components/statistics";
 import ConvexMigration from "@/app/_components/migration";
@@ -333,6 +335,13 @@ export default function Dashboard() {
       ),
     },
     {
+      label: "Bulk SMS",
+      href: "#",
+      icon: (
+        <IconMessages className="text-teal-500 h-5 w-5 flex-shrink-0" />
+      ),
+    },
+    {
       label: "Settings",
       href: "#",
       icon: (
@@ -574,6 +583,7 @@ export default function Dashboard() {
         {navItem === "Dashboard" && isAdmin && <DashboardMain />}
         {navItem === "USSD Dialer" && <USSD_DialerMain user={effectiveUser} />}
         {navItem === "Blacklist" && <BlacklistMain user={effectiveUser} />}
+        {navItem === "Bulk SMS" && <BulkSmsMain userId={activeProfileId} />}
         {navItem === "Scheduler" && <SchedulerMain user={effectiveUser} />}
         {navItem === "Subscription" && profileUser !== undefined && (
           <SubscriptionMain

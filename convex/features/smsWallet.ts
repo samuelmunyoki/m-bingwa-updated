@@ -1,5 +1,8 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
+import type { DatabaseReader } from "../_generated/server";
+import type { Doc } from "../_generated/dataModel";
+import { PRICE_PER_PART } from "./smsPricing";
 
 // Bulk SMS wallet: top-up requests (M-Pesa STK push) and crediting. Money rules:
 //  - the wallet is only ever credited inside creditTopup, once per top-up request
@@ -13,6 +16,27 @@ const PENDING_EXPIRY_MS = 30 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+// Total ever spent on texts = charges minus refunds. It is kept on the wallet row so deleting a
+// batch from History can never change it. A wallet from before that field existed gets it worked
+// out once from its wallet history (call this BEFORE writing the new ledger line of the change).
+export const spentSoFar = async (
+  ctx: { db: DatabaseReader },
+  wallet: Doc<"smsWallets"> | null,
+  userId: string
+): Promise<number> => {
+  if (wallet && wallet.spent !== undefined) return wallet.spent;
+  const rows = await ctx.db
+    .query("smsWalletLedger")
+    .withIndex("by_userId_and_createdAt", (q) => q.eq("userId", userId))
+    .take(20000);
+  let total = 0;
+  for (const r of rows) {
+    if (r.type === "DEBIT") total += r.amount;
+    else if (r.type === "REFUND") total -= r.amount;
+  }
+  return round2(Math.max(0, total));
+};
 
 // Step 1 of a top-up: check the user and the amount, and record a PENDING request.
 export const createTopupRequest = internalMutation({
@@ -232,7 +256,11 @@ export const getWallet = internalQuery({
       .query("smsWallets")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
       .first();
-    return { balance: wallet?.balance ?? 0 };
+    return {
+      balance: wallet?.balance ?? 0,
+      spent: await spentSoFar(ctx, wallet, args.userId),
+      pricePerPart: PRICE_PER_PART,
+    };
   },
 });
 
