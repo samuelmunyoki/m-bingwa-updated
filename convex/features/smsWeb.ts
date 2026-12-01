@@ -190,3 +190,40 @@ export const stopBatch = mutation({
     });
   },
 });
+
+// ─── Wallet top-up (M-Pesa) ──────────────────────────────────────────────────
+// The phone number saved on this profile, to pre-fill the M-Pesa number box.
+export const getTopupInfo = query({
+  args: { profileId: v.string() },
+  handler: async (ctx, args): Promise<{ phoneNumber: string | null }> => {
+    await requireProfileOwner(ctx, args.profileId);
+    const profile = await ctx.db
+      .query("phoneProfiles")
+      .withIndex("by_profileId", (q) => q.eq("profileId", args.profileId))
+      .first();
+    return { phoneNumber: profile?.phoneNumber ?? null };
+  },
+});
+
+// Live status of one top-up (the page keeps this open while you enter your PIN, so it changes the
+// moment M-Pesa confirms). The wallet is only ever credited by the server, never from here.
+export const getTopupStatus = query({
+  args: { profileId: v.string(), topupId: v.string() },
+  handler: async (ctx, args) => {
+    await requireProfileOwner(ctx, args.profileId);
+    const id = ctx.db.normalizeId("smsTopups", args.topupId);
+    if (!id) return null;
+    const topup = await ctx.db.get(id);
+    if (!topup || topup.userId !== args.profileId) return null;
+    const wallet = await ctx.db
+      .query("smsWallets")
+      .withIndex("by_userId", (q) => q.eq("userId", args.profileId))
+      .first();
+    return {
+      status: topup.status,
+      amount: topup.amount,
+      resultDesc: topup.resultDesc ?? null,
+      balance: wallet?.balance ?? 0,
+    };
+  },
+});

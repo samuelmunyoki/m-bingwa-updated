@@ -20,6 +20,7 @@ import { VcfReport, count, ksh, newRequestId, partsFor } from "@/lib/bulkSms";
 import ProvidersTab, { ProviderInfo } from "./ProvidersTab";
 import ComposeTab from "./ComposeTab";
 import ReviewTab from "./ReviewTab";
+import TopUpDialog from "./TopUpDialog";
 
 // Bulk SMS on the website. Same data as the phone app: the wallet, History, providers and batches
 // belong to the selected phone profile (userId here is that profile's id), so both always show the
@@ -82,6 +83,7 @@ export default function BulkSmsMain({ userId }: { userId: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [stopId, setStopId] = useState<string | null>(null);
+  const [topUp, setTopUp] = useState<{ open: boolean; suggested?: number }>({ open: false });
 
   // Compose state lives here so it survives switching tabs (and live updates never touch it)
   const [useOwnKeys, setUseOwnKeys] = useState(false);
@@ -193,9 +195,14 @@ export default function BulkSmsMain({ userId }: { userId: string }) {
             <MessageSquareText className="w-5 h-5 text-neutral-500" />
             <h2 className="text-lg text-neutral-600 dark:text-neutral-300 font-medium">Bulk SMS</h2>
           </div>
-          <div className="text-sm text-neutral-600 dark:text-neutral-300">
-            Wallet{" "}
-            <span className="font-semibold text-emerald-600">{wallet ? ksh(wallet.balance) : "…"}</span>
+          <div className="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-300">
+            <span>
+              Wallet{" "}
+              <span className="font-semibold text-emerald-600">{wallet ? ksh(wallet.balance) : "…"}</span>
+            </span>
+            <Button size="sm" variant="outline" onClick={() => setTopUp({ open: true })}>
+              Top up
+            </Button>
           </div>
         </div>
 
@@ -224,6 +231,7 @@ export default function BulkSmsMain({ userId }: { userId: string }) {
               setUseOwnKeys={setUseOwnKeys}
               pricePerPart={wallet?.pricePerPart}
               onContinue={() => goTo("compose")}
+              onTopUp={(suggested) => setTopUp({ open: true, suggested })}
             />
           )}
           {tab === "compose" && (
@@ -259,6 +267,7 @@ export default function BulkSmsMain({ userId }: { userId: string }) {
               sendError={sendError}
               onSend={doSend}
               onBack={() => goTo("compose")}
+              onTopUp={(suggested) => setTopUp({ open: true, suggested })}
             />
           )}
           {tab === "history" &&
@@ -281,6 +290,13 @@ export default function BulkSmsMain({ userId }: { userId: string }) {
             ))}
         </div>
       </div>
+
+      <TopUpDialog
+        open={topUp.open}
+        onClose={() => setTopUp({ open: false })}
+        userId={userId}
+        suggested={topUp.suggested}
+      />
 
       <AlertDialog open={confirmId !== null} onOpenChange={(o: boolean) => !o && setConfirmId(null)}>
         <AlertDialogContent>
