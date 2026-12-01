@@ -160,7 +160,7 @@ export default defineSchema({
     paymentAccount: v.string(),
     amount: v.optional(v.number()),
     mpesaReceiptNumber: v.optional(v.string()),
-    paymentFor: v.union(v.literal("STORE"), v.literal("SUBSCRIPTION"), v.literal("TOKEN_BUNDLE")),
+    paymentFor: v.union(v.literal("STORE"), v.literal("SUBSCRIPTION"), v.literal("TOKEN_BUNDLE"), v.literal("SMS_WALLET")),
     subscriptionEnds: v.optional(v.number()), // ADD THIS
     userId: v.optional(v.string()), // ADD THIS
     verified: v.optional(v.boolean()),
@@ -968,6 +968,125 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_order", ["order"]),
+
+  // ─── Bulk SMS ──────────────────────────────────────────────────────────────
+  // One row per user: current balance for the M-Bingwa built-in route.
+  smsWallets: defineTable({
+    userId: v.string(),
+    balance: v.number(),
+    updatedAt: v.number(),
+  }).index("by_userId", ["userId"]),
+
+  // Every change to a wallet balance. Links to the batch or top-up that caused it.
+  // Safeguard: at most one TOPUP row per topupId and one REFUND row per batchId.
+  smsWalletLedger: defineTable({
+    userId: v.string(),
+    type: v.union(v.literal("TOPUP"), v.literal("DEBIT"), v.literal("REFUND")),
+    amount: v.number(), // always positive; type says which way it moves
+    balanceAfter: v.number(),
+    batchId: v.optional(v.id("smsBatches")),
+    topupId: v.optional(v.id("smsTopups")),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_userId_and_createdAt", ["userId", "createdAt"])
+    .index("by_topupId", ["topupId"])
+    .index("by_batchId", ["batchId"]),
+
+  // A wallet top-up asked for through M-Pesa. Credited only when PENDING -> PAID, once.
+  smsTopups: defineTable({
+    userId: v.string(),
+    amount: v.number(),
+    phoneNumber: v.string(),
+    checkoutRequestID: v.optional(v.string()), // set once Safaricom accepts the PIN prompt
+    merchantRequestID: v.optional(v.string()),
+    status: v.union(
+      v.literal("PENDING"),
+      v.literal("PAID"),
+      v.literal("FAILED"),
+      v.literal("CANCELLED")
+    ),
+    mpesaReceiptNumber: v.optional(v.string()),
+    resultDesc: v.optional(v.string()),
+    createdAt: v.number(),
+    paidAt: v.optional(v.number()),
+  })
+    .index("by_checkoutRequestID", ["checkoutRequestID"])
+    .index("by_userId_and_createdAt", ["userId", "createdAt"])
+    .index("by_status_and_createdAt", ["status", "createdAt"]),
+
+  // One row per bulk send. Keeps its own running counts so History never counts message rows.
+  // Kept forever; only the per-number rows in smsBatchMessages are deleted after 90 days.
+  smsBatches: defineTable({
+    userId: v.string(),
+    requestId: v.string(), // made by the app; a repeat of the same id is ignored (no double send/charge)
+    message: v.string(),
+    route: v.union(v.literal("BUILTIN"), v.literal("BYTEWAVE"), v.literal("TEXTSMS")),
+    recipients: v.number(),
+    parts: v.number(),
+    cost: v.optional(v.number()), // absent on the own-keys routes (provider bills the user)
+    status: v.union(
+      v.literal("QUEUED"),
+      v.literal("SENDING"),
+      v.literal("COMPLETED"),
+      v.literal("NOT_SENT_REFUNDED") // whole batch never left our server; wallet charge put back
+    ),
+    delivered: v.number(),
+    failed: v.number(),
+    createdAt: v.number(),
+    completedAt: v.optional(v.number()),
+    notSent: v.optional(v.number()), // numbers we never handed to the SMS company (refunded)
+    refunded: v.optional(v.number()), // KSh put back in the wallet for those numbers
+    leaseUntil: v.optional(v.number()), // one sender at a time works on a batch
+    leaseToken: v.optional(v.string()),
+    // Campaign auto-replies sent as a sender-ID text. Hidden from the Bulk SMS History list and
+    // cleaned up after 90 days. Absent on normal Bulk SMS batches.
+    source: v.optional(v.literal("CAMPAIGN")),
+  })
+    .index("by_userId_and_createdAt", ["userId", "createdAt"])
+    .index("by_userId_and_source_and_createdAt", ["userId", "source", "createdAt"])
+    .index("by_source_and_createdAt", ["source", "createdAt"])
+    .index("by_userId_and_requestId", ["userId", "requestId"])
+    .index("by_status", ["status"]),
+
+  // One row per recipient in a batch. Deleted 90 days after createdAt.
+  smsBatchMessages: defineTable({
+    batchId: v.id("smsBatches"),
+    userId: v.string(),
+    phone: v.string(), // 2547XXXXXXXX / 2541XXXXXXXX, already cleaned on the phone
+    status: v.union(
+      v.literal("PENDING"),
+      v.literal("SENT"),
+      v.literal("DELIVERED"),
+      v.literal("FAILED")
+    ),
+    failureReason: v.optional(v.string()),
+    providerMessageId: v.optional(v.string()),
+    attemptedAt: v.optional(v.number()), // set just before it is handed to the SMS company
+    nextCheckAt: v.optional(v.number()), // when to next ask the SMS company if it was delivered
+    createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
+  })
+    .index("by_status_and_nextCheckAt", ["status", "nextCheckAt"])
+    .index("by_batchId", ["batchId"])
+    .index("by_batchId_and_status", ["batchId", "status"])
+    .index("by_providerMessageId", ["providerMessageId"])
+    .index("by_createdAt", ["createdAt"]),
+
+  // A user's own SMS provider account (Bytewave / TextSMS). The app only ever sees maskedKey.
+  smsProviders: defineTable({
+    userId: v.string(),
+    provider: v.union(v.literal("BYTEWAVE"), v.literal("TEXTSMS")),
+    encryptedCredentials: v.string(), // all keys as one encrypted blob; never sent back to the app
+    maskedKey: v.string(),
+    senderId: v.string(),
+    testPassed: v.boolean(),
+    isActive: v.boolean(), // the route the user sends through when "My own API keys" is chosen
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_userId_and_provider", ["userId", "provider"]),
 
 });
 

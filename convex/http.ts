@@ -181,6 +181,19 @@ import { getAllBundles, createBundle, deleteBundle, downloadUserData, updateBund
   deleteOfferFallbackConfig,
   getTokenBundles,
   consumeToken,
+  startSmsTopup,
+  getSmsTopupStatus,
+  getSmsWallet,
+  sendSmsBatch,
+  getSmsBatchStatus,
+  cancelSmsBatch,
+  deleteSmsBatch,
+  listSmsBatches,
+  getSmsBatchDetail,
+  connectSmsProvider,
+  listSmsProviders,
+  useSmsProvider,
+  disconnectSmsProvider,
 } from "./mobile/http/handlers";
 
 const http = httpRouter();
@@ -679,6 +692,87 @@ http.route({
   pathPrefix: "/api/user-sender-relations/delete/",
   method: "DELETE",
   handler: deleteUserSenderRelation,
+});
+
+// Bulk SMS wallet: start a top-up, read a top-up's status, read the wallet balance
+http.route({
+  path: "/api/sms-wallet/topup",
+  method: "POST",
+  handler: startSmsTopup,
+});
+
+http.route({
+  path: "/api/sms-wallet/topup-status",
+  method: "GET",
+  handler: getSmsTopupStatus,
+});
+
+http.route({
+  path: "/api/sms-wallet",
+  method: "GET",
+  handler: getSmsWallet,
+});
+
+// Bulk SMS sending: start a batch, read its progress, stop it
+http.route({
+  path: "/api/sms-batch/send",
+  method: "POST",
+  handler: sendSmsBatch,
+});
+
+http.route({
+  path: "/api/sms-batch/status",
+  method: "GET",
+  handler: getSmsBatchStatus,
+});
+
+http.route({
+  path: "/api/sms-batch/cancel",
+  method: "POST",
+  handler: cancelSmsBatch,
+});
+
+http.route({
+  path: "/api/sms-batch/delete",
+  method: "POST",
+  handler: deleteSmsBatch,
+});
+
+// Bulk SMS own-keys providers: connect (test + save), list, choose, disconnect
+http.route({
+  path: "/api/sms-provider/connect",
+  method: "POST",
+  handler: connectSmsProvider,
+});
+
+http.route({
+  path: "/api/sms-provider/list",
+  method: "GET",
+  handler: listSmsProviders,
+});
+
+http.route({
+  path: "/api/sms-provider/use",
+  method: "POST",
+  handler: useSmsProvider,
+});
+
+http.route({
+  path: "/api/sms-provider/disconnect",
+  method: "POST",
+  handler: disconnectSmsProvider,
+});
+
+http.route({
+  path: "/api/sms-batch/list",
+  method: "GET",
+  handler: listSmsBatches,
+});
+
+http.route({
+  path: "/api/sms-batch/detail",
+  method: "GET",
+  handler: getSmsBatchDetail,
 });
 
 http.route({

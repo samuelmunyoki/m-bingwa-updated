@@ -1969,6 +1969,358 @@ export const consumeToken = httpAction(async (ctx, request) => {
   }
 });
 
+// ─── Bulk SMS wallet ─────────────────────────────────────────────────────────
+// POST body: { userId, phoneNumber, amount } -> sends the M-Pesa PIN prompt.
+export const startSmsTopup = httpAction(async (ctx, request) => {
+  if (request.method !== "POST") {
+    return createResponse("error", null, "Method not allowed");
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (error) {
+    return createResponse("error", null, "Invalid JSON body");
+  }
+  if (!body || !body.userId || !body.phoneNumber || typeof body.amount !== "number") {
+    return createResponse("error", null, "Missing required fields: userId, phoneNumber, amount (number)");
+  }
+  try {
+    const result = await ctx.runAction(api.actions.smsWallet.startTopup, {
+      userId: body.userId,
+      phoneNumber: String(body.phoneNumber),
+      amount: body.amount,
+    });
+    if (!result.success) {
+      return createResponse("error", null, result.error || "Failed to start top-up");
+    }
+    return createResponse(
+      "success",
+      { topupId: result.topupId, checkoutRequestID: result.checkoutRequestID, message: result.message },
+      null
+    );
+  } catch (error: any) {
+    console.error("Error starting SMS top-up:", error);
+    return createResponse("error", null, error.message || "Failed to start top-up");
+  }
+});
+
+// GET ?userId=...&topupId=... -> { status, amount, resultDesc, balance }
+export const getSmsTopupStatus = httpAction(async (ctx, request) => {
+  const url = new URL(request.url);
+  const userId = url.searchParams.get("userId");
+  const topupId = url.searchParams.get("topupId");
+  if (!userId || !topupId) {
+    return createResponse("error", null, "Missing userId or topupId parameter");
+  }
+  try {
+    const status = await ctx.runQuery(internal.features.smsWallet.getTopupStatus, { userId, topupId });
+    if (!status) {
+      return createResponse("error", null, "Top-up not found");
+    }
+    return createResponse("success", status, null);
+  } catch (error: any) {
+    console.error("Error reading SMS top-up status:", error);
+    return createResponse("error", null, error.message || "Failed to read top-up status");
+  }
+});
+
+// GET ?userId=... -> { balance }
+export const getSmsWallet = httpAction(async (ctx, request) => {
+  const url = new URL(request.url);
+  const userId = url.searchParams.get("userId");
+  if (!userId) {
+    return createResponse("error", null, "Missing userId parameter");
+  }
+  try {
+    const wallet = await ctx.runQuery(internal.features.smsWallet.getWallet, { userId });
+    return createResponse("success", wallet, null);
+  } catch (error: any) {
+    console.error("Error reading SMS wallet:", error);
+    return createResponse("error", null, error.message || "Failed to read wallet");
+  }
+});
+
+// ─── Bulk SMS sending (M-Bingwa built-in route) ──────────────────────────────
+// POST body: { userId, requestId, message, phones: string[] } -> charges the wallet and starts sending.
+export const sendSmsBatch = httpAction(async (ctx, request) => {
+  if (request.method !== "POST") {
+    return createResponse("error", null, "Method not allowed");
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (error) {
+    return createResponse("error", null, "Invalid JSON body");
+  }
+  if (
+    !body ||
+    !body.userId ||
+    !body.requestId ||
+    typeof body.message !== "string" ||
+    !Array.isArray(body.phones) ||
+    !body.phones.every((p: unknown) => typeof p === "string")
+  ) {
+    return createResponse("error", null, "Missing required fields: userId, requestId, message, phones (list of text)");
+  }
+  try {
+    const provider = body.provider === "TEXTSMS" || body.provider === "BYTEWAVE" ? body.provider : undefined;
+    const result = await ctx.runMutation(internal.features.smsBatches.createBatch, {
+      userId: body.userId,
+      requestId: String(body.requestId),
+      message: body.message,
+      phones: body.phones,
+      provider,
+      source: body.source === "CAMPAIGN" ? ("CAMPAIGN" as const) : undefined,
+    });
+    if (!result.ok) {
+      return createResponse("error", null, result.error);
+    }
+    return createResponse(
+      "success",
+      {
+        batchId: result.batchId,
+        recipients: result.recipients,
+        parts: result.parts,
+        cost: result.cost,
+        balance: result.balance,
+        duplicate: result.duplicate,
+      },
+      null
+    );
+  } catch (error: any) {
+    console.error("Error starting SMS batch:", error);
+    return createResponse("error", null, error.message || "Failed to start sending");
+  }
+});
+
+// GET ?userId=...&batchId=... -> { status, recipients, parts, cost, delivered, failed, refunded, balance }
+export const getSmsBatchStatus = httpAction(async (ctx, request) => {
+  const url = new URL(request.url);
+  const userId = url.searchParams.get("userId");
+  const batchId = url.searchParams.get("batchId");
+  if (!userId || !batchId) {
+    return createResponse("error", null, "Missing userId or batchId parameter");
+  }
+  try {
+    const status = await ctx.runQuery(internal.features.smsBatches.getBatchStatus, { userId, batchId });
+    if (!status) {
+      return createResponse("error", null, "Batch not found");
+    }
+    return createResponse("success", status, null);
+  } catch (error: any) {
+    console.error("Error reading SMS batch status:", error);
+    return createResponse("error", null, error.message || "Failed to read batch status");
+  }
+});
+
+// ─── Bulk SMS own-keys providers (keys are never returned or logged) ─────────
+// POST body: { userId, provider, apiKey, partnerId, senderId } -> tests the keys, saves them encrypted.
+export const connectSmsProvider = httpAction(async (ctx, request) => {
+  if (request.method !== "POST") {
+    return createResponse("error", null, "Method not allowed");
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (error) {
+    return createResponse("error", null, "Invalid JSON body");
+  }
+  if (
+    !body ||
+    !body.userId ||
+    (body.provider !== "TEXTSMS" && body.provider !== "BYTEWAVE") ||
+    typeof body.apiKey !== "string" ||
+    typeof body.senderId !== "string"
+  ) {
+    return createResponse("error", null, "Missing required fields: userId, provider, apiKey, senderId");
+  }
+  try {
+    const result = await ctx.runAction(api.actions.smsProviders.connectProvider, {
+      userId: body.userId,
+      provider: body.provider,
+      apiKey: body.apiKey,
+      partnerId: typeof body.partnerId === "string" ? body.partnerId : undefined,
+      senderId: body.senderId,
+    });
+    if (!result.success) {
+      return createResponse("error", null, result.error || "Could not connect");
+    }
+    return createResponse("success", { maskedKey: result.maskedKey, senderId: result.senderId }, null);
+  } catch (error: any) {
+    console.error("Error connecting SMS provider:", error?.message);
+    return createResponse("error", null, "Could not connect. Try again.");
+  }
+});
+
+// GET ?userId=... -> { providers: [{ provider, maskedKey, senderId, isActive }] }
+export const listSmsProviders = httpAction(async (ctx, request) => {
+  const url = new URL(request.url);
+  const userId = url.searchParams.get("userId");
+  if (!userId) {
+    return createResponse("error", null, "Missing userId parameter");
+  }
+  try {
+    const providers = await ctx.runQuery(internal.features.smsProviders.listProviders, { userId });
+    return createResponse("success", { providers }, null);
+  } catch (error: any) {
+    console.error("Error listing SMS providers:", error?.message);
+    return createResponse("error", null, "Failed to load providers");
+  }
+});
+
+// POST body: { userId, provider } -> use this provider for sending
+export const useSmsProvider = httpAction(async (ctx, request) => {
+  if (request.method !== "POST") {
+    return createResponse("error", null, "Method not allowed");
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (error) {
+    return createResponse("error", null, "Invalid JSON body");
+  }
+  if (!body || !body.userId || (body.provider !== "TEXTSMS" && body.provider !== "BYTEWAVE")) {
+    return createResponse("error", null, "Missing required fields: userId, provider");
+  }
+  try {
+    const result = await ctx.runMutation(internal.features.smsProviders.setActiveProvider, {
+      userId: body.userId,
+      provider: body.provider,
+    });
+    if (!result.ok) {
+      return createResponse("error", null, result.error);
+    }
+    return createResponse("success", { ok: true }, null);
+  } catch (error: any) {
+    console.error("Error selecting SMS provider:", error?.message);
+    return createResponse("error", null, "Could not change the provider");
+  }
+});
+
+// POST body: { userId, provider } -> deletes the saved keys
+export const disconnectSmsProvider = httpAction(async (ctx, request) => {
+  if (request.method !== "POST") {
+    return createResponse("error", null, "Method not allowed");
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (error) {
+    return createResponse("error", null, "Invalid JSON body");
+  }
+  if (!body || !body.userId || (body.provider !== "TEXTSMS" && body.provider !== "BYTEWAVE")) {
+    return createResponse("error", null, "Missing required fields: userId, provider");
+  }
+  try {
+    await ctx.runMutation(internal.features.smsProviders.deleteProvider, {
+      userId: body.userId,
+      provider: body.provider,
+    });
+    return createResponse("success", { ok: true }, null);
+  } catch (error: any) {
+    console.error("Error disconnecting SMS provider:", error?.message);
+    return createResponse("error", null, "Could not disconnect");
+  }
+});
+
+// GET ?userId=...&limit=50 -> list of recent batches, newest first
+export const listSmsBatches = httpAction(async (ctx, request) => {
+  const url = new URL(request.url);
+  const userId = url.searchParams.get("userId");
+  if (!userId) {
+    return createResponse("error", null, "Missing userId parameter");
+  }
+  const limitParam = url.searchParams.get("limit");
+  try {
+    const batches = await ctx.runQuery(internal.features.smsBatches.listBatches, {
+      userId,
+      limit: limitParam ? Number(limitParam) : undefined,
+    });
+    return createResponse("success", { batches }, null);
+  } catch (error: any) {
+    console.error("Error listing SMS batches:", error);
+    return createResponse("error", null, error.message || "Failed to load history");
+  }
+});
+
+// GET ?userId=...&batchId=... -> one batch with its failure reasons
+export const getSmsBatchDetail = httpAction(async (ctx, request) => {
+  const url = new URL(request.url);
+  const userId = url.searchParams.get("userId");
+  const batchId = url.searchParams.get("batchId");
+  if (!userId || !batchId) {
+    return createResponse("error", null, "Missing userId or batchId parameter");
+  }
+  try {
+    const detail = await ctx.runQuery(internal.features.smsBatches.getBatchDetail, { userId, batchId });
+    if (!detail) {
+      return createResponse("error", null, "Batch not found");
+    }
+    return createResponse("success", detail, null);
+  } catch (error: any) {
+    console.error("Error reading SMS batch detail:", error);
+    return createResponse("error", null, error.message || "Failed to load batch");
+  }
+});
+
+// POST body: { userId, batchId } -> stops numbers not yet handed over; they are refunded.
+export const cancelSmsBatch = httpAction(async (ctx, request) => {
+  if (request.method !== "POST") {
+    return createResponse("error", null, "Method not allowed");
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (error) {
+    return createResponse("error", null, "Invalid JSON body");
+  }
+  if (!body || !body.userId || !body.batchId) {
+    return createResponse("error", null, "Missing required fields: userId, batchId");
+  }
+  try {
+    const result = await ctx.runMutation(internal.features.smsBatches.cancelBatch, {
+      userId: body.userId,
+      batchId: String(body.batchId),
+    });
+    if (!result.ok) {
+      return createResponse("error", null, result.error);
+    }
+    return createResponse("success", { cancelled: result.cancelled }, null);
+  } catch (error: any) {
+    console.error("Error cancelling SMS batch:", error);
+    return createResponse("error", null, error.message || "Failed to cancel");
+  }
+});
+
+// POST body: { userId, batchId } -> removes a finished batch from History (wallet records stay).
+export const deleteSmsBatch = httpAction(async (ctx, request) => {
+  if (request.method !== "POST") {
+    return createResponse("error", null, "Method not allowed");
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (error) {
+    return createResponse("error", null, "Invalid JSON body");
+  }
+  if (!body || !body.userId || !body.batchId) {
+    return createResponse("error", null, "Missing required fields: userId, batchId");
+  }
+  try {
+    const result = await ctx.runMutation(internal.features.smsBatches.deleteBatch, {
+      userId: body.userId,
+      batchId: String(body.batchId),
+    });
+    if (!result.ok) {
+      return createResponse("error", null, result.error);
+    }
+    return createResponse("success", { ok: true }, null);
+  } catch (error: any) {
+    console.error("Error deleting SMS batch:", error);
+    return createResponse("error", null, error.message || "Failed to delete");
+  }
+});
+
 export const getUserSubscription = httpAction(async (ctx, request) => {
   const url = new URL(request.url);
   const pathParts = url.pathname.split('/');

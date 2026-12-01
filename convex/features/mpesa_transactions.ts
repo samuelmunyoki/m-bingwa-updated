@@ -13,7 +13,7 @@ export const createMpesaTransaction = mutation({
     transactionDesc: v.string(),
     paymentMethod: v.string(),
     paymentAccount: v.string(),
-    paymentFor: v.union(v.literal("STORE"), v.literal("SUBSCRIPTION"), v.literal("TOKEN_BUNDLE")),
+    paymentFor: v.union(v.literal("STORE"), v.literal("SUBSCRIPTION"), v.literal("TOKEN_BUNDLE"), v.literal("SMS_WALLET")),
     subscriptionEnds: v.optional(v.number()), // ADD THIS
     userId: v.optional(v.string()), // ADD THIS
     tokenBundleId: v.optional(v.id("tokenBundles")), // TOKEN_BUNDLE only
