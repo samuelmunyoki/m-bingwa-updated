@@ -57,6 +57,7 @@ export default function ProvidersTab({
   setUseOwnKeys,
   pricePerPart,
   onContinue,
+  onTopUp,
 }: {
   userId: string;
   providers: ProviderInfo[] | undefined;
@@ -64,6 +65,7 @@ export default function ProvidersTab({
   setUseOwnKeys: (v: boolean) => void;
   pricePerPart: number | undefined;
   onContinue: () => void;
+  onTopUp: (suggested?: number) => void;
 }) {
   const connect = useAction(api.features.smsWebActions.connectProvider);
   const switchProvider = useMutation(api.features.smsWeb.useProvider);
@@ -150,6 +152,9 @@ export default function ProvidersTab({
             No setup. Messages go out through M-Bingwa&apos;s own SMS service and are charged from your wallet per
             SMS part (160 characters). Sender ID: TechEagle.
           </p>
+          <Button size="sm" variant="outline" className="w-full mt-1" onClick={() => onTopUp(500)}>
+            Top up wallet
+          </Button>
         </div>
       ) : (
         <>

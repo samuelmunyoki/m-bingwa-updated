@@ -17,6 +17,7 @@ export default function ReviewTab({
   sendError,
   onSend,
   onBack,
+  onTopUp,
 }: {
   useOwnKeys: boolean;
   providerLabel: string | null; // the provider in use when sending with own keys
@@ -30,6 +31,7 @@ export default function ReviewTab({
   sendError: string | null;
   onSend: () => void;
   onBack: () => void;
+  onTopUp: (suggested: number) => void;
 }) {
   const cost = pricePerPart === undefined ? null : costFor(recipientCount, parts, pricePerPart);
   const lowBalance = !useOwnKeys && cost !== null && balance !== undefined && cost > balance;
@@ -77,9 +79,11 @@ export default function ReviewTab({
       </div>
 
       {lowBalance && (
-        <div className="rounded-lg border border-red-500 p-3 text-sm text-red-600">
-          Wallet too low for this send. You need {ksh(shortfall)} more. Top up from the Bulk SMS section of the app
-          for now (top-up on the website is coming).
+        <div className="rounded-lg border border-red-500 p-3 text-sm text-red-600 space-y-2">
+          <p>Wallet too low for this send. You need {ksh(shortfall)} more.</p>
+          <Button size="sm" onClick={() => onTopUp(Math.max(10, Math.ceil(shortfall)))}>
+            Top up with M-Pesa
+          </Button>
         </div>
       )}
       {sendError && <p className="text-sm font-semibold text-red-600 text-center">{sendError}</p>}
