@@ -98,6 +98,27 @@ export const getUserById = query({
   },
 });
 
+// Finds the real user behind a phone profile: by the profile's own ID first, then by the profile's
+// phone number (how the app attaches a number to an email account). Indexed lookups only, no table scan.
+export const getUserForProfile = query({
+  args: { profileId: v.string(), phoneNumber: v.optional(v.string()) },
+  handler: async (ctx, { profileId, phoneNumber }) => {
+    const byId = await ctx.db
+      .query("users")
+      .withIndex("by_user_id", (q) => q.eq("userId", profileId))
+      .first();
+    if (byId) return byId;
+
+    if (!phoneNumber) return null;
+    const normalized = normalizePhoneNumber(phoneNumber);
+    const byPhone = await ctx.db
+      .query("users")
+      .withIndex("by_normalizedPhoneNumber", (q) => q.eq("normalizedPhoneNumber", normalized))
+      .first();
+    return byPhone ?? null;
+  },
+});
+
 export const getUserByEmail = query({
   args: { email: v.string() },
   handler: async (ctx, { email }) => {

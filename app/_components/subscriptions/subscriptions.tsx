@@ -54,12 +54,17 @@ interface dbUser {
 
 interface SettingsMainProps {
   user: dbUser;
+  // The real user record that payments/promos must be applied to. null = no user is attached to
+  // the selected number, so buying is blocked. Omitted = use user.userId (unchanged behaviour).
+  paymentUserId?: string | null;
 }
 
 // ===== PHASE 5: SESSION AGE CONSTANT =====
 const SESSION_MAX_AGE_DAYS = 5;
 
-const SubscriptionMain = ({ user }: SettingsMainProps) => {
+const SubscriptionMain = ({ user, paymentUserId }: SettingsMainProps) => {
+  const payUserId = paymentUserId === undefined ? user.userId : paymentUserId;
+  const canPurchase = !!payUserId;
   // ===== PHASE 2 & 3: TIMESTAMP-AWARE DATES + EXTENSION FLOW =====
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -135,18 +140,19 @@ const SubscriptionMain = ({ user }: SettingsMainProps) => {
     }
     setPromoError(null);
     setValidatedPromo(null);
-    setPromoToValidate({ promoCode: promoCode.toUpperCase(), userId: user.userId });
+    if (!payUserId) return;
+    setPromoToValidate({ promoCode: promoCode.toUpperCase(), userId: payUserId });
   };
 
   const handleApplyPromo = async () => {
-    if (!validatedPromo) return;
+    if (!validatedPromo || !payUserId) return;
 
     setIsApplyingPromo(true);
     setPromoError(null);
 
     try {
       const result = await applyPromoMutation({
-        userId: user.userId,
+        userId: payUserId,
         promoCode: promoCode.toUpperCase(),
       });
 
@@ -240,6 +246,7 @@ const SubscriptionMain = ({ user }: SettingsMainProps) => {
   const tokenBundles = useQuery(api.features.tokenBundles.getActiveTokenBundles, {});
 
   const handlePurchase = async () => {
+    if (!payUserId) return;
     setShowValidationError(true);
     if (!payingNumber.match(/^0\d{9}$/)) {
       return;
@@ -273,7 +280,7 @@ const SubscriptionMain = ({ user }: SettingsMainProps) => {
       // project_token_subscription_feature.
       if (selectedTokenBundle) {
         await initiatePayment({
-          userId: user.userId,
+          userId: payUserId!,
           phoneNumber: formattedPhoneNumber,
           tokenBundleId: selectedTokenBundle._id as any,
         });
@@ -282,7 +289,7 @@ const SubscriptionMain = ({ user }: SettingsMainProps) => {
           amount: `${Math.round(totalCharge)}`,
           phoneNumber: formattedPhoneNumber,
           subscriptionEnds: timestamp,
-          userId: user.userId,
+          userId: payUserId!,
         });
       }
 
@@ -353,6 +360,14 @@ const SubscriptionMain = ({ user }: SettingsMainProps) => {
             ) : (
               <div className="flex flex-col gap-6">
 
+                {!canPurchase && (
+                  <div className="bg-amber-50 border border-amber-200 rounded-md p-3">
+                    <p className="text-sm text-amber-800">
+                      No account is linked to this number yet, so it can&apos;t be subscribed or topped up from here.
+                    </p>
+                  </div>
+                )}
+
                 {/* Current Subscription Card — Token Subscription: always shown now (not gated
                     on user.isSubscribed), both pools displayed together regardless of which is
                     actually active. See project_token_subscription_feature. */}
@@ -413,7 +428,7 @@ const SubscriptionMain = ({ user }: SettingsMainProps) => {
                         }}
                         placeholder="Enter 7-character code"
                         className={`w-full font-mono ${promoCode.length === 7 && !promoError ? "border-green-400 focus-visible:ring-green-300" : ""}`}
-                        disabled={isValidatingPromo || isApplyingPromo || !!promoSuccess}
+                        disabled={!canPurchase || isValidatingPromo || isApplyingPromo || !!promoSuccess}
                         maxLength={7}
                       />
                       <p className="text-xs text-gray-400">Format: 7 characters (letters and numbers)</p>
@@ -422,7 +437,7 @@ const SubscriptionMain = ({ user }: SettingsMainProps) => {
                     {!promoSuccess && !validatedPromo && (
                       <Button
                         onClick={handleValidatePromo}
-                        disabled={promoCode.length !== 7 || isValidatingPromo}
+                        disabled={!canPurchase || promoCode.length !== 7 || isValidatingPromo}
                         type="button"
                         className="w-full sm:w-auto"
                       >
@@ -576,7 +591,7 @@ const SubscriptionMain = ({ user }: SettingsMainProps) => {
                       </div>
 
                       <Button
-                        disabled={!selectedDate}
+                        disabled={!canPurchase || !selectedDate}
                         className="w-full mt-4"
                         onClick={() => openDialog()}
                       >
@@ -616,7 +631,7 @@ const SubscriptionMain = ({ user }: SettingsMainProps) => {
                               <p className="text-xs text-gray-400">{bundle.description}</p>
                             )}
                           </div>
-                          <Button onClick={() => openDialog(bundle as any)}>Activate</Button>
+                          <Button disabled={!canPurchase} onClick={() => openDialog(bundle as any)}>Activate</Button>
                         </div>
                       ))}
                     </div>

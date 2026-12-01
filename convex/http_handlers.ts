@@ -1,4 +1,4 @@
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
 
 export const httpGetHome = httpAction(async () => {
@@ -127,6 +127,23 @@ export const postStKPushCallback = httpAction(async (ctx, request) => {
         await ctx.runMutation(api.users.creditTokenBundlePurchase, {
           checkoutRequestID: existingMpesaTransaction.checkoutRequestID,
         });
+      }
+
+      // HANDLE BULK SMS WALLET TOP-UP LOGIC
+      if (existingMpesaTransaction.paymentFor === "SMS_WALLET") {
+        if (ResultCode === 0) {
+          await ctx.runMutation(internal.features.smsWallet.creditTopup, {
+            checkoutRequestID: existingMpesaTransaction.checkoutRequestID,
+            paidAmount: updateData.amount,
+            mpesaReceiptNumber: updateData.mpesaReceiptNumber,
+          });
+        } else {
+          await ctx.runMutation(internal.features.smsWallet.failTopup, {
+            checkoutRequestID: existingMpesaTransaction.checkoutRequestID,
+            resultCode: ResultCode,
+            resultDesc: ResultDesc,
+          });
+        }
       }
     }
     return new Response(JSON.stringify(body), {

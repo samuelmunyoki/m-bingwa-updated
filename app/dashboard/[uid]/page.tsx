@@ -99,10 +99,19 @@ export default function Dashboard() {
 
   // Fetch selected profile's user record for its own subscription data
   const activeProfileIdEarly = selectedProfileId ?? userId;
+  const selectedProfilePhone = phoneProfiles?.find(
+    (p) => p.profileId === selectedProfileId
+  )?.phoneNumber;
+  // The account's first number (top of the list) is always the user's own account — never looked
+  // up, so an old profile ID or a changed phone can't make the user's own subscription vanish.
+  const isOwnNumber =
+    activeProfileIdEarly === userId ||
+    (activeProfileIdEarly === phoneProfiles?.[0]?.profileId &&
+      phoneProfiles?.[0]?.ownerId === userId);
   const selectedProfileUser = useQuery(
-    api.users.getUserById,
-    activeProfileIdEarly !== userId && activeProfileIdEarly !== null
-      ? { userId: activeProfileIdEarly }
+    api.users.getUserForProfile,
+    !isOwnNumber && activeProfileIdEarly !== null
+      ? { profileId: activeProfileIdEarly, phoneNumber: selectedProfilePhone }
       : "skip"
   );
 
@@ -398,14 +407,17 @@ export default function Dashboard() {
     },
   ];
 
-  const isSubscribed =
-    selectedProfileUser?.isSubscribed ?? dbUser?.isSubscribed ?? false;
+  // The selected number's real user record: own number -> dbUser; another number -> looked up by
+  // its profile ID or phone number. undefined = still loading, null = no user attached to it.
+  // Never falls back to the main account's subscription for another number.
+  const profileUser = isOwnNumber ? dbUser : selectedProfileUser;
+  const isSubscribed = profileUser?.isSubscribed ?? false;
   // Token Subscription — a token balance is an equally valid reason to keep the sidebar
   // tabs unlocked once the days-subscription is invalid/absent, mirroring the app's
   // Navigation.kt (isSubscriptionValid() || hasTokenBalance()) and this site's own
   // subscriptions.tsx badge logic. See project_token_subscription_feature.
   const hasTokenBalance =
-    (selectedProfileUser?.tokenBalance ?? dbUser?.tokenBalance ?? 0) > 0;
+    (profileUser?.tokenBalance ?? 0) > 0;
   const hasAccess = isSubscribed || hasTokenBalance;
   const isAdmin = dbUser?.isAdmin ?? false;
 
@@ -415,11 +427,11 @@ export default function Dashboard() {
   const effectiveUser = {
     ...dbUser,
     userId: activeProfileId,
-    isSubscribed: selectedProfileUser?.isSubscribed ?? dbUser?.isSubscribed,
-    subscriptionEnds: selectedProfileUser?.subscriptionEnds ?? dbUser?.subscriptionEnds,
-    subscriptionId: selectedProfileUser?.subscriptionId ?? dbUser?.subscriptionId,
+    isSubscribed: profileUser?.isSubscribed,
+    subscriptionEnds: profileUser?.subscriptionEnds,
+    subscriptionId: profileUser?.subscriptionId,
     // Token Subscription — see project_token_subscription_feature.
-    tokenBalance: selectedProfileUser?.tokenBalance ?? dbUser?.tokenBalance,
+    tokenBalance: profileUser?.tokenBalance,
   } as typeof dbUser;
 
   return (
@@ -563,7 +575,12 @@ export default function Dashboard() {
         {navItem === "USSD Dialer" && <USSD_DialerMain user={effectiveUser} />}
         {navItem === "Blacklist" && <BlacklistMain user={effectiveUser} />}
         {navItem === "Scheduler" && <SchedulerMain user={effectiveUser} />}
-        {navItem === "Subscription" && <SubscriptionMain user={effectiveUser} />}
+        {navItem === "Subscription" && profileUser !== undefined && (
+          <SubscriptionMain
+            user={effectiveUser}
+            paymentUserId={profileUser?.userId ?? null}
+          />
+        )}
         {navItem === "Users" && isAdmin && <UsersMain />}
         {navItem === "Settings" && <SettingsMain user={dbUser} />}
         {navItem === "Store" && <StoreMain userId={activeProfileId} />}

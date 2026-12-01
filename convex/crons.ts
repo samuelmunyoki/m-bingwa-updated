@@ -54,4 +54,32 @@ crons.interval(
   internal.features.onlineBridge.drainOnlineBridgeDeltaQueue
 );
 
+// Bulk SMS wallet safety net: ask Safaricom about top-ups whose callback never arrived.
+crons.interval(
+  "Check pending SMS wallet top-ups",
+  { minutes: 2 },
+  internal.actions.smsWallet.checkPendingTopups
+);
+
+// Bulk SMS safety net: carry on with batches whose sender stopped (server restart, timeout).
+crons.interval(
+  "Resume stuck Bulk SMS batches",
+  { minutes: 2 },
+  internal.actions.smsBatches.resumeStuckBatches
+);
+
+// Bulk SMS delivery results: ask the SMS company whether accepted texts reached the phones.
+crons.interval(
+  "Check Bulk SMS delivery results",
+  { minutes: 2 },
+  internal.actions.smsBatches.checkDeliveries
+);
+
+// Bulk SMS: delete per-number rows older than 90 days (once a day, self-continuing).
+crons.daily(
+  "Delete old Bulk SMS message rows",
+  { hourUTC: 3, minuteUTC: 0 },
+  internal.features.smsBatches.deleteOldBatchMessages
+);
+
 export default crons;
