@@ -102,6 +102,39 @@ export const verifyOtpCode = httpAction(async (ctx, request) => {
   }
 });
 
+// Offers older than this had their retry settings in retryConfigs; newer ones get the app's defaults.
+const RETRY_PER_OFFER_FROM = Date.UTC(2026, 11, 9);
+
+// For offers with no retry settings saved yet (reinstall / new phone), send the ones from the user's old
+// retry configs: the newest config listing the offer, else the Default Config. Nothing is written.
+async function fillRetrySettings(ctx: any, userId: string, bundles: any[]) {
+  if (!bundles.some((b) => b.autoRetryEnabled === undefined)) return bundles;
+  try {
+    const configs: any[] = await ctx.runQuery(api.features.retryConfigs.getAllRetryConfigs, { userId });
+    configs.sort((a, b) => b.updatedAt - a.updatedAt);
+    const defaultConfig = configs.find((c) => c.name === "Default Config");
+    return bundles.map((bundle) => {
+      if (bundle.autoRetryEnabled !== undefined) return bundle;
+      const config =
+        configs.find((c) => c.selectedOffers.includes(bundle._id)) ??
+        (bundle._creationTime < RETRY_PER_OFFER_FROM ? defaultConfig : undefined);
+      if (!config) return bundle;
+      return {
+        ...bundle,
+        autoRetryEnabled: config.autoRetryEnabled,
+        numberOfRetries: config.numberOfRetries,
+        retryIntervalMinutes: config.retryIntervalMinutes,
+        timeoutSeconds: config.timeoutSeconds,
+        autoRetryConnectionProblems: config.autoRetryConnectionProblems,
+      };
+    });
+  } catch (error) {
+    // The offers themselves must still download.
+    console.error("fillRetrySettings failed:", error);
+    return bundles;
+  }
+}
+
 // HTTP action to get all bundles
 export const getAllBundles = httpAction(async (ctx, request) => {
   const url = new URL(request.url);
@@ -112,7 +145,8 @@ export const getAllBundles = httpAction(async (ctx, request) => {
   }
 
   try {
-    const bundles = await ctx.runQuery(api.features.bundles.getAllBundles, { userId });
+    const stored = await ctx.runQuery(api.features.bundles.getAllBundles, { userId });
+    const bundles = await fillRetrySettings(ctx, userId, stored);
     return createResponse("success", { bundles }, null);
   } catch (error) {
     console.error(error);
@@ -224,7 +258,12 @@ export const createBundle = httpAction(async (ctx, request) => {
     isSafAppOffer,
     safAppOfferId,
     patternSteps,
-    source
+    source,
+    autoRetryEnabled,
+    numberOfRetries,
+    retryIntervalMinutes,
+    timeoutSeconds,
+    autoRetryConnectionProblems
   } = body
 
   if (
@@ -385,7 +424,12 @@ export const createBundle = httpAction(async (ctx, request) => {
       isSafAppOffer,
       safAppOfferId,
       patternSteps,
-      source
+      source,
+      autoRetryEnabled,
+      numberOfRetries,
+      retryIntervalMinutes,
+      timeoutSeconds,
+      autoRetryConnectionProblems
     })
 
     // createBundleFromAPI returns null when its own internal duplicate check rejects the create
@@ -8002,6 +8046,30 @@ export const setSafAppSwitchHttp = httpAction(async (ctx, request) => {
   }
 });
 
+export const setBundleRetrySettingsHttp = httpAction(async (ctx, request) => {
+  if (request.method !== "POST") {
+    return createResponse("error", null, "Method not allowed");
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (e) {
+    return createResponse("error", null, "Invalid JSON body");
+  }
+  if (!body || typeof body.userId !== "string" || !body.userId || !Array.isArray(body.items)) {
+    return createResponse("error", null, "userId (string) and items (array) are required");
+  }
+  try {
+    const result = await ctx.runMutation(api.features.bundles.setBundleRetrySettings, {
+      userId: body.userId,
+      items: body.items,
+    });
+    return createResponse("success", result, "Retry settings saved");
+  } catch (e: any) {
+    return createResponse("error", null, `Failed: ${e.message}`);
+  }
+});
+
 export const getAppConfigHttp = httpAction(async (ctx, _request) => {
   try {
     const config = await ctx.runQuery(api.features.appConfig.get, {});
@@ -8243,6 +8311,128 @@ export const deleteOfferFallbackConfig = httpAction(async (ctx, request) => {
     const { id, userId } = body;
     await ctx.runMutation(api.features.offerFallbackConfigs.deleteOfferFallbackConfigFromAPI, { id, userId });
     return createResponse("success", null, "Fallback Config deleted successfully");
+  } catch (error: any) {
+    console.error(error);
+    return createResponse("error", null, error.message);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// Repeat Purchase Top-up — storage/cross-device sync only (no website UI). Held payments stay on
+// the phone and are not synced.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+export const getRepeatTopup = httpAction(async (ctx, request) => {
+  const url = new URL(request.url);
+  const userId = url.searchParams.get("userId");
+
+  if (!userId) {
+    return createResponse("error", null, "Missing userId parameter");
+  }
+
+  try {
+    const result = await ctx.runQuery(api.features.repeatTopup.getRepeatTopup, { userId });
+    return createResponse("success", result, null);
+  } catch (error: any) {
+    console.error(error);
+    return createResponse("error", null, "Failed to fetch repeat top-up settings");
+  }
+});
+
+export const createRepeatTopupPair = httpAction(async (ctx, request) => {
+  if (request.method !== "POST") {
+    return createResponse("error", null, "Method not allowed");
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch (error) {
+    return createResponse("error", null, "Invalid JSON body");
+  }
+
+  try {
+    const result = await ctx.runMutation(api.features.repeatTopup.createRepeatTopupPairFromAPI, body);
+    return createResponse(result.status === "success" ? "success" : "error", result.data, result.message);
+  } catch (error: any) {
+    console.error(error);
+    return createResponse("error", null, error.message);
+  }
+});
+
+export const updateRepeatTopupPair = httpAction(async (ctx, request) => {
+  if (request.method !== "PATCH") {
+    return createResponse("error", null, "Method not allowed");
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch (error) {
+    return createResponse("error", null, "Invalid JSON body");
+  }
+
+  if (!body || !body.id || !body.userId) {
+    return createResponse("error", null, "Missing id or userId in request body");
+  }
+
+  try {
+    const result = await ctx.runMutation(api.features.repeatTopup.updateRepeatTopupPairFromAPI, body);
+    return createResponse(result.status === "success" ? "success" : "error", result.data, result.message);
+  } catch (error: any) {
+    console.error(error);
+    return createResponse("error", null, error.message);
+  }
+});
+
+export const deleteRepeatTopupPair = httpAction(async (ctx, request) => {
+  if (request.method !== "DELETE") {
+    return createResponse("error", null, "Method not allowed");
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch (error) {
+    return createResponse("error", null, "Invalid JSON body");
+  }
+
+  if (!body || !body.id || !body.userId) {
+    return createResponse("error", null, "Missing id or userId in request body");
+  }
+
+  try {
+    const { id, userId } = body;
+    await ctx.runMutation(api.features.repeatTopup.deleteRepeatTopupPairFromAPI, { id, userId });
+    return createResponse("success", null, "Repeat Top-up pair deleted successfully");
+  } catch (error: any) {
+    console.error(error);
+    return createResponse("error", null, error.message);
+  }
+});
+
+export const setRepeatTopupEnabled = httpAction(async (ctx, request) => {
+  if (request.method !== "POST") {
+    return createResponse("error", null, "Method not allowed");
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch (error) {
+    return createResponse("error", null, "Invalid JSON body");
+  }
+
+  if (!body || !body.userId || typeof body.isEnabled !== "boolean") {
+    return createResponse("error", null, "Missing userId or isEnabled in request body");
+  }
+
+  try {
+    const result = await ctx.runMutation(api.features.repeatTopup.setRepeatTopupEnabledFromAPI, {
+      userId: body.userId,
+      isEnabled: body.isEnabled,
+    });
+    return createResponse(result.status === "success" ? "success" : "error", result.data, result.message);
   } catch (error: any) {
     console.error(error);
     return createResponse("error", null, error.message);

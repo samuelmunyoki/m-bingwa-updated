@@ -47,6 +47,7 @@ import type * as features_otps from "../features/otps.js";
 import type * as features_pendingDeletions from "../features/pendingDeletions.js";
 import type * as features_phoneProfiles from "../features/phoneProfiles.js";
 import type * as features_promo_codes from "../features/promo_codes.js";
+import type * as features_repeatTopup from "../features/repeatTopup.js";
 import type * as features_retryConfigs from "../features/retryConfigs.js";
 import type * as features_revenue from "../features/revenue.js";
 import type * as features_scheduled_events from "../features/scheduled_events.js";
@@ -130,6 +131,7 @@ declare const fullApi: ApiFromModules<{
   "features/pendingDeletions": typeof features_pendingDeletions;
   "features/phoneProfiles": typeof features_phoneProfiles;
   "features/promo_codes": typeof features_promo_codes;
+  "features/repeatTopup": typeof features_repeatTopup;
   "features/retryConfigs": typeof features_retryConfigs;
   "features/revenue": typeof features_revenue;
   "features/scheduled_events": typeof features_scheduled_events;

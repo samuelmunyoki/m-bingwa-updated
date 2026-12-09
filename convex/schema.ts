@@ -67,6 +67,12 @@ export default defineSchema({
     isPatternOffer: v.optional(v.boolean()),
     isSafAppOffer: v.optional(v.boolean()),
     safAppOfferId: v.optional(v.string()),
+    // Per-offer Auto Retry settings, written by the app. Missing means the app's defaults apply.
+    autoRetryEnabled: v.optional(v.boolean()),
+    numberOfRetries: v.optional(v.number()),
+    retryIntervalMinutes: v.optional(v.number()),
+    timeoutSeconds: v.optional(v.number()),
+    autoRetryConnectionProblems: v.optional(v.boolean()),
   }).index("by_user", ["userId"]),
 
   // Pairs two offers sharing a price with daily time windows, so the Android app can
@@ -109,6 +115,24 @@ export default defineSchema({
     mainBundleId: v.string(),
     secondaryKind: v.union(v.literal("NORMAL"), v.literal("PATTERN")),
     secondaryBundleId: v.string(),
+  }).index("by_user", ["userId"]),
+
+  // Repeat Purchase Top-up: pairs an offer a customer already bought today with the bigger offer
+  // they get by adding money. Storage/cross-device sync only, no website UI. Held payments stay on
+  // the phone and are not stored here.
+  repeatTopupPairs: defineTable({
+    userId: v.string(),
+    mainBundleId: v.string(),
+    mainOfferName: v.string(),
+    mainPrice: v.number(),
+    pairedBundleId: v.string(),
+    pairedOfferName: v.string(),
+    pairedPrice: v.number(),
+  }).index("by_user", ["userId"]),
+
+  repeatTopupSettings: defineTable({
+    userId: v.string(),
+    isEnabled: v.boolean(),
   }).index("by_user", ["userId"]),
 
   // Store-only offers, created from the app's Store screen. Deliberately separate from `bundles`

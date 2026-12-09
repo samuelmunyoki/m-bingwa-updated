@@ -41,6 +41,7 @@ import {
 import { toast } from "sonner";
 import { AddBundleModal } from "@/components/ui/add-bundle-modal";
 import { EditBundleModal } from "@/components/ui/edit-bundle-modal";
+import { AutoRetryModal } from "@/components/ui/auto-retry-modal";
 
 type Bundle = {
   _id: Id<"bundles">;
@@ -60,6 +61,12 @@ type Bundle = {
   responseValidatorText?: string;
   isPatternOffer?: boolean;
   isSafAppOffer?: boolean;
+  // Auto Retry settings; missing until the phone (or this page) has saved them once.
+  autoRetryEnabled?: boolean;
+  numberOfRetries?: number;
+  retryIntervalMinutes?: number;
+  timeoutSeconds?: number;
+  autoRetryConnectionProblems?: boolean;
 };
 
 const offerTypeConfig: Record<string, { icon: React.ReactNode; className: string }> = {
@@ -77,6 +84,7 @@ export function BundlesTable({ userId }: { userId: string }) {
   const deleteBundle = useMutation(api.features.bundles.deleteBundle);
 
   const [editingBundle, setEditingBundle] = React.useState<Bundle | null>(null);
+  const [retryBundle, setRetryBundle] = React.useState<Bundle | null>(null);
 
   const columns: ColumnDef<Bundle>[] = [
     {
@@ -211,6 +219,18 @@ export function BundlesTable({ userId }: { userId: string }) {
       },
     },
     {
+      id: "autoRetry",
+      header: "Retry",
+      cell: ({ row }) => {
+        const { autoRetryEnabled, numberOfRetries } = row.original;
+        return (
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-600 border border-gray-200 whitespace-nowrap">
+            {autoRetryEnabled === undefined ? "Default" : autoRetryEnabled ? `Retry: ${numberOfRetries ?? 1}` : "Retry: off"}
+          </span>
+        );
+      },
+    },
+    {
       id: "actions",
       enableHiding: false,
       cell: ({ row }) => {
@@ -225,17 +245,11 @@ export function BundlesTable({ userId }: { userId: string }) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuLabel>Actions</DropdownMenuLabel>
-              <DropdownMenuItem
-                onClick={() => {
-                  navigator.clipboard.writeText(bundle._id);
-                  toast.success("Bundle ID copied");
-                }}
-              >
-                Copy Bundle ID
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => setEditingBundle(bundle)}>
                 Edit
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setRetryBundle(bundle)}>
+                Auto Retry
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={async () => {
@@ -409,6 +423,15 @@ export function BundlesTable({ userId }: { userId: string }) {
 
       {editingBundle && (
         <EditBundleModal bundle={editingBundle} onClose={() => setEditingBundle(null)} />
+      )}
+
+      {retryBundle && (
+        <AutoRetryModal
+          key={retryBundle._id}
+          bundle={retryBundle}
+          allBundleIds={(bundles ?? []).map((b) => b._id)}
+          onClose={() => setRetryBundle(null)}
+        />
       )}
     </div>
   );

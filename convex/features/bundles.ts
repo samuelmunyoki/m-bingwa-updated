@@ -120,6 +120,11 @@ export const createBundleFromAPI = mutation({
     // earlier copy's price away. Manual "Add Bundle" never sends this, so it keeps blocking on
     // name alone.
     source: v.optional(v.literal("smart_offer")),
+    autoRetryEnabled: v.optional(v.boolean()),
+    numberOfRetries: v.optional(v.number()),
+    retryIntervalMinutes: v.optional(v.number()),
+    timeoutSeconds: v.optional(v.number()),
+    autoRetryConnectionProblems: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const {
@@ -215,6 +220,11 @@ export const createBundleFromAPI = mutation({
         isPatternOffer,
         ...(isSafAppOffer !== undefined ? { isSafAppOffer } : {}),
         ...(safAppOfferId !== undefined ? { safAppOfferId } : {}),
+        ...(args.autoRetryEnabled !== undefined ? { autoRetryEnabled: args.autoRetryEnabled } : {}),
+        ...(args.numberOfRetries !== undefined ? { numberOfRetries: args.numberOfRetries } : {}),
+        ...(args.retryIntervalMinutes !== undefined ? { retryIntervalMinutes: args.retryIntervalMinutes } : {}),
+        ...(args.timeoutSeconds !== undefined ? { timeoutSeconds: args.timeoutSeconds } : {}),
+        ...(args.autoRetryConnectionProblems !== undefined ? { autoRetryConnectionProblems: args.autoRetryConnectionProblems } : {}),
       });
       if (patternSteps && patternSteps.length > 0) {
         await replaceBundleSteps(ctx, id.toString(), userId, patternSteps);
@@ -535,6 +545,36 @@ export const setSafAppSwitch = mutation({
       }
     }
     return { status: "success", enabled, disabledCount };
+  },
+});
+
+// Saves only the Auto Retry settings, so a phone holding an older copy of an offer cannot overwrite
+// its price or other fields. Ids that are not (yet) one of this user's offers are skipped.
+export const setBundleRetrySettings = mutation({
+  args: {
+    userId: v.string(),
+    items: v.array(
+      v.object({
+        bundleId: v.string(),
+        autoRetryEnabled: v.boolean(),
+        numberOfRetries: v.number(),
+        retryIntervalMinutes: v.number(),
+        timeoutSeconds: v.number(),
+        autoRetryConnectionProblems: v.boolean(),
+      })
+    ),
+  },
+  handler: async (ctx, { userId, items }) => {
+    const savedIds: string[] = [];
+    for (const { bundleId, ...settings } of items) {
+      const id = ctx.db.normalizeId("bundles", bundleId);
+      if (!id) continue;
+      const bundle = await ctx.db.get(id);
+      if (!bundle || bundle.userId !== userId) continue;
+      await ctx.db.patch(id, settings);
+      savedIds.push(bundleId);
+    }
+    return { savedIds };
   },
 });
 
