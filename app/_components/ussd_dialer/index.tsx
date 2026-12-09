@@ -87,10 +87,11 @@ const USSD_DialerMain = ({ user }: Props) => {
     setIsLoading(true);
     try {
       const now = Date.now();
-      const timeStamp = new Date(now)
+      // Local time, not UTC: "yyyy-MM-dd HH:mm:ss"
+      const timeStamp = new Date(now - new Date(now).getTimezoneOffset() * 60_000)
         .toISOString()
         .replace("T", " ")
-        .substring(0, 19); // "yyyy-MM-dd HH:mm:ss"
+        .substring(0, 19);
       await createUSSDHistory({
         userId: user.userId,
         ussdCode: selectedBundle.bundlesUSSD,
