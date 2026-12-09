@@ -162,6 +162,7 @@ import { getAllBundles, createBundle, deleteBundle, downloadUserData, updateBund
   getServerPatternOffersHttp,
   getServerSafAppOffersHttp,
   setSafAppSwitchHttp,
+  setBundleRetrySettingsHttp,
   getTransactionCountsHttp,
   getDistinctUserCountTodayHttp,
   getAppConfigHttp,
@@ -179,6 +180,11 @@ import { getAllBundles, createBundle, deleteBundle, downloadUserData, updateBund
   createOfferFallbackConfig,
   updateOfferFallbackConfig,
   deleteOfferFallbackConfig,
+  getRepeatTopup,
+  createRepeatTopupPair,
+  updateRepeatTopupPair,
+  deleteRepeatTopupPair,
+  setRepeatTopupEnabled,
   getTokenBundles,
   consumeToken,
   startSmsTopup,
@@ -301,6 +307,37 @@ http.route({
   pathPrefix: "/api/offer-fallback-configs/delete/",
   method: "DELETE",
   handler: deleteOfferFallbackConfig,
+});
+
+// Repeat Purchase Top-up — storage/cross-device sync only, no website UI.
+http.route({
+  pathPrefix: "/api/repeat-topup/",
+  method: "GET",
+  handler: getRepeatTopup,
+});
+
+http.route({
+  pathPrefix: "/api/repeat-topup/create/",
+  method: "POST",
+  handler: createRepeatTopupPair,
+});
+
+http.route({
+  pathPrefix: "/api/repeat-topup/update/",
+  method: "PATCH",
+  handler: updateRepeatTopupPair,
+});
+
+http.route({
+  pathPrefix: "/api/repeat-topup/delete/",
+  method: "DELETE",
+  handler: deleteRepeatTopupPair,
+});
+
+http.route({
+  pathPrefix: "/api/repeat-topup/enabled/",
+  method: "POST",
+  handler: setRepeatTopupEnabled,
 });
 
 // API Route to get a store owner's custom offers
@@ -1691,6 +1728,12 @@ http.route({
   pathPrefix: "/api/safapp-switch/",
   method: "POST",
   handler: setSafAppSwitchHttp,
+});
+
+http.route({
+  path: "/api/bundles/retry-settings/",
+  method: "POST",
+  handler: setBundleRetrySettingsHttp,
 });
 
 http.route({
