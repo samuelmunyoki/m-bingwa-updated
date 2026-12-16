@@ -1,7 +1,6 @@
 import React from "react";
 import { StoreDashboard } from "./store-table";
 import { CustomOffersTable } from "./custom-offers-table";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Store } from "lucide-react";
 
 const StoreMain = ({ userId }: { userId: string }) => {
@@ -13,7 +12,7 @@ const StoreMain = ({ userId }: { userId: string }) => {
           <h2 className="text-lg text-neutral-600 font-medium">Store Management</h2>
         </div>
         <div className="border-b border-neutral-200 mb-2" />
-        <ScrollArea className="flex-1">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden min-w-0">
           <div className="flex flex-col md:flex-row gap-4 items-start">
             <div className="w-full md:flex-1 md:min-w-0">
               <StoreDashboard userId={userId} />
@@ -22,7 +21,7 @@ const StoreMain = ({ userId }: { userId: string }) => {
               <CustomOffersTable userId={userId} />
             </div>
           </div>
-        </ScrollArea>
+        </div>
       </div>
     </div>
   );
