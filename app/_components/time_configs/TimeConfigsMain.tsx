@@ -162,9 +162,9 @@ export default function TimeConfigsMain({ userId, onBack }: { userId: string; on
               them automatically.
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {onBack && (
-              <Button variant="outline" onClick={onBack}>
+              <Button variant="default" onClick={onBack}>
                 Back to Offers
               </Button>
             )}
@@ -506,7 +506,7 @@ function VariantEditor({
           </option>
         ))}
       </select>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2">
         <div>
           <span className="text-[10px] text-neutral-400">Start</span>
           <input

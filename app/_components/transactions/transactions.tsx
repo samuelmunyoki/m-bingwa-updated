@@ -4,7 +4,6 @@ import React from "react";
 import { useQuery, useMutation, usePaginatedQuery, useConvex } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -429,7 +428,7 @@ function TransactionCard({
       </div>
 
       {/* Right side */}
-      <div className="shrink-0 flex flex-col items-end gap-1.5">
+      <div className="shrink-0 flex flex-col items-end gap-1.5 max-w-[45%]">
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${typeConf.pill}`}>
             {typeConf.label}
@@ -1186,7 +1185,7 @@ function TransactionsMainInner({ userId }: { userId: string }) {
             </div>
           </div>
         ) : (
-          <ScrollArea className="flex-1 md:pr-2">
+          <div className="flex-1 md:pr-2 overflow-y-auto overflow-x-hidden min-w-0">
             <div className="flex flex-col gap-2 pb-4">
               {filtered.map((tx) => (
                 <TransactionCard
@@ -1222,7 +1221,7 @@ function TransactionsMainInner({ userId }: { userId: string }) {
                 </div>
               )}
             </div>
-          </ScrollArea>
+          </div>
         )}
       </div>
 

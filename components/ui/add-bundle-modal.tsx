@@ -147,7 +147,7 @@ export function AddBundleModal({ userId }: { userId: string }) {
     <>
       <Dialog open={isOpen} onOpenChange={handleOpenChange}>
         <DialogTrigger asChild>
-          <Button variant="default">Add Bundle</Button>
+          <Button variant="default">Add Offer</Button>
         </DialogTrigger>
         <DialogContent className="rounded-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
