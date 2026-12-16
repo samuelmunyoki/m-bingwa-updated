@@ -82,6 +82,12 @@ export function BundlesTable({ userId }: { userId: string }) {
   const bundles = useQuery(api.features.bundles.getAllBundles, { userId });
   const toggleStatus = useMutation(api.features.bundles.toggleBundleStatus);
   const deleteBundle = useMutation(api.features.bundles.deleteBundle);
+  // Offers that are part of a Time Config can't be enabled/disabled/deleted here — same lock as
+  // the app. Edit and Auto Retry stay available; change or delete the config to free them.
+  const timeConfigs = useQuery(api.features.offerTimeConfigs.getOfferTimeConfigs, { userId });
+  const configLockedIds = new Set(
+    (timeConfigs ?? []).flatMap((c) => [c.variantABundleId, c.variantBBundleId]).filter((x): x is string => !!x)
+  );
 
   const [editingBundle, setEditingBundle] = React.useState<Bundle | null>(null);
   const [retryBundle, setRetryBundle] = React.useState<Bundle | null>(null);
@@ -235,6 +241,7 @@ export function BundlesTable({ userId }: { userId: string }) {
       enableHiding: false,
       cell: ({ row }) => {
         const bundle = row.original;
+        const locked = configLockedIds.has(bundle._id);
         return (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -252,6 +259,7 @@ export function BundlesTable({ userId }: { userId: string }) {
                 Auto Retry
               </DropdownMenuItem>
               <DropdownMenuItem
+                disabled={locked}
                 onClick={async () => {
                   try {
                     await toggleStatus({ id: bundle._id, userId });
@@ -266,6 +274,7 @@ export function BundlesTable({ userId }: { userId: string }) {
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
+                disabled={locked}
                 onClick={() => {
                   if (window.confirm("Are you sure you want to delete this bundle?")) {
                     deleteBundle({ id: bundle._id, userId });
@@ -276,6 +285,11 @@ export function BundlesTable({ userId }: { userId: string }) {
               >
                 Delete
               </DropdownMenuItem>
+              {locked && (
+                <p className="px-2 py-1 text-[10px] text-muted-foreground max-w-[180px]">
+                  Managed by Time Config — edit the config to change this
+                </p>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         );
