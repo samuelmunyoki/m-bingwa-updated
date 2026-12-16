@@ -343,8 +343,8 @@ export function BundlesTable({ userId, onOpenTimeConfigs }: { userId: string; on
 
   return (
     <div className="w-full space-y-4">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2 flex-1 min-w-0">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-3 md:flex-wrap">
+        <div className="flex items-center gap-2 md:flex-1 min-w-0">
           <Input
             placeholder="Search offers..."
             value={(table.getColumn("offerName")?.getFilterValue() as string) ?? ""}
@@ -374,7 +374,7 @@ export function BundlesTable({ userId, onOpenTimeConfigs }: { userId: string; on
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 w-full md:w-auto [&>button]:flex-1 md:[&>button]:flex-none">
           {onOpenTimeConfigs && (
             <Button variant="default" onClick={onOpenTimeConfigs}>
               Time Configs
