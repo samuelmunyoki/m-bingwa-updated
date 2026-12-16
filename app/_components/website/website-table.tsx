@@ -78,7 +78,7 @@ const offerTypeConfig: Record<string, { icon: React.ReactNode; className: string
   Other:   { icon: <Package className="h-3 w-3" />,        className: "bg-gray-100 text-gray-700 border-gray-200" },
 };
 
-export function BundlesTable({ userId }: { userId: string }) {
+export function BundlesTable({ userId, onOpenTimeConfigs }: { userId: string; onOpenTimeConfigs?: () => void }) {
   const bundles = useQuery(api.features.bundles.getAllBundles, { userId });
   const toggleStatus = useMutation(api.features.bundles.toggleBundleStatus);
   const deleteBundle = useMutation(api.features.bundles.deleteBundle);
@@ -374,7 +374,14 @@ export function BundlesTable({ userId }: { userId: string }) {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <AddBundleModal userId={userId} />
+        <div className="flex items-center gap-2 flex-wrap">
+          {onOpenTimeConfigs && (
+            <Button variant="default" onClick={onOpenTimeConfigs}>
+              Time Configs
+            </Button>
+          )}
+          <AddBundleModal userId={userId} />
+        </div>
       </div>
 
       <div className="rounded-lg border overflow-auto">
