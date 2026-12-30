@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
+import { subscriptionDateFields } from "../subscriptionDates";
 
 /**
  * Create a new promo code
@@ -429,6 +430,7 @@ export const applyPromoCodeStandalone = mutation({
         isSubscribed: true,
         subscriptionEnds: newSubscriptionEnds,
         subscriptionId: `promo_${promo.promoCode}_${Date.now()}`,
+        ...subscriptionDateFields(newSubscriptionEnds),
       });
 
       console.log("✓ User subscription updated");

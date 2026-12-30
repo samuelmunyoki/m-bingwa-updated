@@ -21,6 +21,7 @@ import type * as actions_subscriptions from "../actions/subscriptions.js";
 import type * as actions_transactions from "../actions/transactions.js";
 import type * as client from "../client.js";
 import type * as crons from "../crons.js";
+import type * as features_airtimePartner from "../features/airtimePartner.js";
 import type * as features_airtime_transactions from "../features/airtime_transactions.js";
 import type * as features_analytics from "../features/analytics.js";
 import type * as features_appConfig from "../features/appConfig.js";
@@ -83,6 +84,7 @@ import type * as m_pesa_utils from "../m_pesa/utils.js";
 import type * as migrations from "../migrations.js";
 import type * as mobile_actions_update_user_data from "../mobile/actions/update_user_data.js";
 import type * as mobile_http_handlers from "../mobile/http/handlers.js";
+import type * as subscriptionDates from "../subscriptionDates.js";
 import type * as users from "../users.js";
 
 import type {
@@ -105,6 +107,7 @@ declare const fullApi: ApiFromModules<{
   "actions/transactions": typeof actions_transactions;
   client: typeof client;
   crons: typeof crons;
+  "features/airtimePartner": typeof features_airtimePartner;
   "features/airtime_transactions": typeof features_airtime_transactions;
   "features/analytics": typeof features_analytics;
   "features/appConfig": typeof features_appConfig;
@@ -167,6 +170,7 @@ declare const fullApi: ApiFromModules<{
   migrations: typeof migrations;
   "mobile/actions/update_user_data": typeof mobile_actions_update_user_data;
   "mobile/http/handlers": typeof mobile_http_handlers;
+  subscriptionDates: typeof subscriptionDates;
   users: typeof users;
 }>;
 
