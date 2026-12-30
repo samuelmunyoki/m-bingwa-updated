@@ -16,6 +16,12 @@ export default defineSchema({
     storageID: v.optional(v.string()),
     subscriptionEnds: v.optional(v.number()),
     subscriptionId: v.optional(v.string()),
+    // Readable copies for people reading the table, East Africa time "YYYY-MM-DD HH:mm".
+    // subscriptionEndDate = end of the last days subscription (kept after expiry, blanked only by
+    // a manual clear); subscriptionUpdatedAt = last time a days subscription changed.
+    // Written only via convex/subscriptionDates.ts helpers.
+    subscriptionEndDate: v.optional(v.string()),
+    subscriptionUpdatedAt: v.optional(v.string()),
     // Token Subscription — a separate, no-expiry usage pool alongside the days-based subscription
     // above. A valid days-subscription always takes precedence for gating dials; tokens are only
     // drawn from once it's absent/expired. Never wiped by a cron (unlike subscriptionEnds), only
@@ -929,6 +935,19 @@ export default defineSchema({
     maintenanceMode: v.optional(v.boolean()),
     allowedPhones: v.optional(v.array(v.string())),
     allowedEmails: v.optional(v.array(v.string())),
+  }),
+
+  // Single row: the airtime partner shown in the app's Airtime tile.
+  airtimePartner: defineTable({
+    enabled: v.boolean(),
+    name: v.string(),
+    headline: v.string(),
+    description: v.string(),
+    phone: v.string(),
+    buttonText: v.string(),
+    link: v.string(),
+    bannerStorageId: v.optional(v.id("_storage")),
+    updatedAt: v.number(),
   }),
 
   messageDailyStats: defineTable({

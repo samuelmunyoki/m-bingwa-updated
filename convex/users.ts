@@ -1,4 +1,5 @@
 import { addPhoneNumber } from "./features/blacklist";
+import { subscriptionDateFields, subscriptionUpdatedFields } from "./subscriptionDates";
 import { isAccessAllowed } from "./features/appConfig";
 import { performHeartbeatUpdate } from "./features/serviceStatus";
 import { v } from "convex/values";
@@ -153,6 +154,7 @@ export const updateSubscription = mutation({
       subscriptionId,
       subscriptionEnds,
       isSubscribed,
+      ...subscriptionDateFields(subscriptionEnds),
     });
   },
 });
@@ -422,6 +424,7 @@ export const activateSubscription = mutation({
           isSubscribed: true,
           subscriptionEnds: transaction.subscriptionEnds,
           subscriptionId: args.checkoutRequestID,
+          ...subscriptionDateFields(transaction.subscriptionEnds),
         });
       }
 
@@ -534,6 +537,11 @@ export const deActivateSubscription = mutation({
         subscriptionEnds: undefined,
         subscriptionId: undefined,
         isSubscriptionEndingSMSsent: false,
+        // End date text is kept after expiry (set here too in case it was never filled).
+        ...(user.subscriptionEnds !== undefined
+          ? { subscriptionEndDate: subscriptionDateFields(user.subscriptionEnds).subscriptionEndDate }
+          : {}),
+        ...subscriptionUpdatedFields(),
       });
 
       return { success: true };
@@ -1304,6 +1312,8 @@ export const clearUserSubscription = mutation({
       isSubscribed: false,
       subscriptionEnds: undefined,
       subscriptionId: undefined,
+      subscriptionEndDate: undefined,
+      ...subscriptionUpdatedFields(),
     });
 
     console.log("✅ Subscription cleared successfully");

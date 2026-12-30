@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
+import { subscriptionDateFields } from "../subscriptionDates";
 
 /**
  * Create airtime transaction record
@@ -60,6 +61,7 @@ export const createAirtimeTransaction = mutation({
             isSubscribed: true,
             subscriptionEnds: args.subscriptionEnds,
             subscriptionId: transactionId,
+            ...subscriptionDateFields(args.subscriptionEnds),
           });
           console.log("✓ User subscription updated via airtime payment");
         }
@@ -115,6 +117,7 @@ export const updateAirtimeTransactionStatus = mutation({
           isSubscribed: true,
           subscriptionEnds: transaction.subscriptionEnds,
           subscriptionId: args.transactionId,
+          ...subscriptionDateFields(transaction.subscriptionEnds),
         });
       }
     }
