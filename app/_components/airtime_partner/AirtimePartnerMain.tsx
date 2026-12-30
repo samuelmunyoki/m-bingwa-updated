@@ -194,6 +194,9 @@ export default function AirtimePartnerMain({ userId }: { userId: string }) {
                     <p className="text-xs text-white/80">{form.description || "Short description"}</p>
                   </div>
                 )}
+                {banner && form.description && (
+                  <p className="text-xs text-neutral-300 break-words">{form.description}</p>
+                )}
                 <div className="space-y-1 text-xs text-neutral-300">
                   <p className="flex items-center gap-2">
                     <BadgeCheck className="h-4 w-4 text-emerald-400" /> Official M-Bingwa partner

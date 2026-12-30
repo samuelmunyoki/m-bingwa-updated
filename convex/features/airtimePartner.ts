@@ -21,6 +21,23 @@ export const get = query({
   },
 });
 
+// Listened to live by the app. A JSON string in the same shape as /api/airtime-partner.
+export const getPublic = query({
+  args: {},
+  handler: async (ctx) => {
+    const partner = await ctx.db.query("airtimePartner").first();
+    if (!partner?.enabled) return JSON.stringify({ enabled: false });
+
+    const { name, headline, description, phone, buttonText, link, updatedAt } = partner;
+    const bannerUrl = partner.bannerStorageId
+      ? await ctx.storage.getUrl(partner.bannerStorageId)
+      : null;
+    return JSON.stringify({
+      enabled: true, name, headline, description, phone, buttonText, link, bannerUrl, updatedAt,
+    });
+  },
+});
+
 export const generateUploadUrl = mutation({
   args: { requestingUserId: v.string() },
   handler: async (ctx, args) => {
