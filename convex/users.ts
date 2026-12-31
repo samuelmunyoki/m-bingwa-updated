@@ -1,3 +1,4 @@
+import { requireAdmin } from "./adminAuth";
 import { addPhoneNumber } from "./features/blacklist";
 import { subscriptionDateFields, subscriptionUpdatedFields } from "./subscriptionDates";
 import { isAccessAllowed } from "./features/appConfig";
@@ -142,6 +143,7 @@ export const updateSubscription = mutation({
     ctx,
     { userId, subscriptionId, subscriptionEnds, isSubscribed }
   ) => {
+    await requireAdmin(ctx);
     const user = await ctx.db
       .query("users")
       .withIndex("by_user_id", (q) => q.eq("userId", userId))
@@ -161,6 +163,7 @@ export const updateSubscription = mutation({
 
 export const getAllUsers = query({
   handler: async (ctx) => {
+    await requireAdmin(ctx);
     return await ctx.db.query("users").collect();
   },
 });
@@ -168,6 +171,7 @@ export const getAllUsers = query({
 export const toggleUserSuspension = mutation({
   args: { userId: v.string(), suspended: v.boolean() },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const { userId, suspended } = args;
 
     const user = await ctx.db
@@ -665,6 +669,7 @@ export const setorUnsetAdmin = mutation({
     userId: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const user = await ctx.db
       .query("users")
       .withIndex("by_user_id", (q) => q.eq("userId", args.userId))
@@ -691,6 +696,7 @@ export const setAdminByEmail = mutation({
     isAdmin: v.boolean(),
   },
   handler: async (ctx, { email, isAdmin }) => {
+    await requireAdmin(ctx);
     const user = await ctx.db
       .query("users")
       .withIndex("by_email", (q) => q.eq("email", email))

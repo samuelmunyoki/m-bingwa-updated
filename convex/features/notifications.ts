@@ -1,3 +1,4 @@
+import { requireAdmin } from "../adminAuth";
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { v4 as uuidv4 } from "uuid";
@@ -21,6 +22,7 @@ export const getPaginatedNotifications = query({
     limit: v.number(),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const { cursor, limit } = args;
     let query = ctx.db.query("notifications").order("desc");
 
@@ -46,6 +48,7 @@ export const getPaginatedNotifications = query({
 export const markNotificationAsRead = mutation({
   args: { id: v.id("notifications") },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     await ctx.db.patch(args.id, { notificationIsRead: true });
   },
 });

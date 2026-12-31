@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { useQuery } from "convex/react";
+import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
@@ -163,7 +163,8 @@ function ActiveUsersChart({ userId }: { userId: string }) {
 
   const weekStart = weekStartEAT(anchor);
   const isCurrentWeek = weekStart >= weekStartEAT(Date.now());
-  const stats = useQuery(api.features.revenue.getActiveUsersByDay, { requestingUserId: userId, weekStart });
+  const { isAuthenticated } = useConvexAuth();
+  const stats = useQuery(api.features.revenue.getActiveUsersByDay, isAuthenticated ? { requestingUserId: userId, weekStart } : "skip");
 
   const bars = useMemo(() => {
     if (!stats) return [];
@@ -245,7 +246,8 @@ function ActiveUsersChart({ userId }: { userId: string }) {
 export default function RevenueMain({ userId }: { userId: string }) {
   const [period, setPeriod] = useState<Period>(0);
 
-  const data = useQuery(api.features.revenue.getRevenueStats, { requestingUserId: userId });
+  const { isAuthenticated } = useConvexAuth();
+  const data = useQuery(api.features.revenue.getRevenueStats, isAuthenticated ? { requestingUserId: userId } : "skip");
 
   const bars = useMemo(() => {
     if (!data) return [];

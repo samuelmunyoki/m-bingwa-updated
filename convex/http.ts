@@ -376,11 +376,12 @@ http.route({
 });
 
 // API Route to get all users
-http.route({
-  pathPrefix: "/api/all-users/",
-  method: "GET",
-  handler: getAllUsers,
-});
+// Switched off 2026-12-31: open to anyone, no sign-in check.
+// http.route({
+//   pathPrefix: "/api/all-users/",
+//   method: "GET",
+//   handler: getAllUsers,
+// });
 
 // API Route to get store owner transactions
 http.route({
@@ -1538,11 +1539,12 @@ http.route({
   handler: clearAllDataHandler,
 });
 
-http.route({
-  path: "/api/admin/set-admin-by-email",
-  method: "POST",
-  handler: setAdminByEmailHttp,
-});
+// Switched off 2026-12-31: open to anyone, no sign-in check.
+// http.route({
+//   path: "/api/admin/set-admin-by-email",
+//   method: "POST",
+//   handler: setAdminByEmailHttp,
+// });
 
 http.route({
   pathPrefix: "/api/users/update-profile/",

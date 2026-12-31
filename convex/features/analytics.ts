@@ -1,7 +1,9 @@
+import { requireAdmin } from "../adminAuth";
 import { query } from "../_generated/server";
 
 export const getAnalyticsData = query({
   handler: async (ctx) => {
+    await requireAdmin(ctx);
     const customers = await ctx.db.query("users").collect();
 
     // Group customers by creation date

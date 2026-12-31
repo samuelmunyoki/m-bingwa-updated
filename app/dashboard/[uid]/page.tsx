@@ -39,7 +39,7 @@ import BlacklistMain from "@/app/_components/blacklist";
 import BulkSmsMain from "@/app/_components/bulk_sms/BulkSmsMain";
 import SettingsMain from "@/app/_components/settings";
 import StatisticsMain from "@/app/_components/statistics";
-import ConvexMigration from "@/app/_components/migration";
+// import ConvexMigration from "@/app/_components/migration";
 import {
   Accordion,
   AccordionContent,
@@ -373,13 +373,13 @@ export default function Dashboard() {
         <IconDeviceMobileMessage className="text-teal-500 h-5 w-5 flex-shrink-0" />
       ),
     },
-    {
-      label: "Data Migration",
-      href: "#",
-      icon: (
-        <IconDeviceDesktopAnalytics className="text-orange-400 h-5 w-5 flex-shrink-0" />
-      ),
-    },
+    //     {
+    //       label: "Data Migration",
+    //       href: "#",
+    //       icon: (
+    //         <IconDeviceDesktopAnalytics className="text-orange-400 h-5 w-5 flex-shrink-0" />
+    //       ),
+    //     },
     {
       label: "Pattern Offers",
       href: "#",
@@ -606,7 +606,7 @@ export default function Dashboard() {
         {navItem === "Offers" && <WebsiteMain userId={activeProfileId} />}
         {navItem === "Smart Offers" && <SmartOffersMain userId={activeProfileId} />}
         {navItem === "Statistics" && <StatisticsMain userId={activeProfileId} />}
-        {navItem === "Data Migration" && isAdmin && <ConvexMigration />}
+        {/* {navItem === "Data Migration" && isAdmin && <ConvexMigration />} */}
         {navItem === "Pattern Offers" && isAdmin && <PatternOffersMain userId={userId} />}
         {navItem === "SafApp Offers" && isAdmin && <SafAppOffersMain userId={userId} />}
         {navItem === "Revenue" && isAdmin && <RevenueMain userId={userId} />}

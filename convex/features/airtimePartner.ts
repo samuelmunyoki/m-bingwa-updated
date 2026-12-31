@@ -1,13 +1,6 @@
-import { mutation, query, MutationCtx } from "../_generated/server";
+import { requireAdmin } from "../adminAuth";
+import { mutation, query } from "../_generated/server";
 import { v } from "convex/values";
-
-async function assertAdmin(ctx: MutationCtx, requestingUserId: string) {
-  const user = await ctx.db
-    .query("users")
-    .withIndex("by_user_id", (q) => q.eq("userId", requestingUserId))
-    .first();
-  if (!user?.isAdmin) throw new Error("Unauthorized");
-}
 
 export const get = query({
   args: {},
@@ -41,7 +34,7 @@ export const getPublic = query({
 export const generateUploadUrl = mutation({
   args: { requestingUserId: v.string() },
   handler: async (ctx, args) => {
-    await assertAdmin(ctx, args.requestingUserId);
+    await requireAdmin(ctx);
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -59,7 +52,7 @@ export const save = mutation({
     removeBanner: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await assertAdmin(ctx, args.requestingUserId);
+    await requireAdmin(ctx);
 
     const details = {
       name: args.name.trim(),
@@ -94,7 +87,7 @@ export const save = mutation({
 export const setEnabled = mutation({
   args: { requestingUserId: v.string(), enabled: v.boolean() },
   handler: async (ctx, args) => {
-    await assertAdmin(ctx, args.requestingUserId);
+    await requireAdmin(ctx);
     const existing = await ctx.db.query("airtimePartner").first();
     if (!existing || (args.enabled && (!existing.name || !existing.link))) {
       throw new Error("Save the partner name and link first");

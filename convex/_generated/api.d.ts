@@ -19,6 +19,7 @@ import type * as actions_smsProviders from "../actions/smsProviders.js";
 import type * as actions_smsWallet from "../actions/smsWallet.js";
 import type * as actions_subscriptions from "../actions/subscriptions.js";
 import type * as actions_transactions from "../actions/transactions.js";
+import type * as adminAuth from "../adminAuth.js";
 import type * as client from "../client.js";
 import type * as crons from "../crons.js";
 import type * as features_airtimePartner from "../features/airtimePartner.js";
@@ -105,6 +106,7 @@ declare const fullApi: ApiFromModules<{
   "actions/smsWallet": typeof actions_smsWallet;
   "actions/subscriptions": typeof actions_subscriptions;
   "actions/transactions": typeof actions_transactions;
+  adminAuth: typeof adminAuth;
   client: typeof client;
   crons: typeof crons;
   "features/airtimePartner": typeof features_airtimePartner;

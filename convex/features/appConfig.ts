@@ -1,3 +1,4 @@
+import { requireAdmin } from "../adminAuth";
 import { mutation, query, QueryCtx } from "../_generated/server";
 import { v } from "convex/values";
 
@@ -55,6 +56,7 @@ export const upsert = mutation({
     minimumVersion: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const existing = await ctx.db.query("appConfig").first();
     if (existing) {
       await ctx.db.patch(existing._id, { minimumVersion: args.minimumVersion, updatedAt: Date.now() });
@@ -73,11 +75,7 @@ export const setMaintenanceMode = mutation({
     enabled: v.boolean(),
   },
   handler: async (ctx, args) => {
-    const requestingUser = await ctx.db
-      .query("users")
-      .withIndex("by_user_id", (q) => q.eq("userId", args.requestingUserId))
-      .first();
-    if (!requestingUser?.isAdmin) throw new Error("Unauthorized");
+    await requireAdmin(ctx);
 
     const existing = await ctx.db.query("appConfig").first();
     if (existing) {
@@ -101,11 +99,7 @@ export const addAllowedUser = mutation({
     email: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const requestingUser = await ctx.db
-      .query("users")
-      .withIndex("by_user_id", (q) => q.eq("userId", args.requestingUserId))
-      .first();
-    if (!requestingUser?.isAdmin) throw new Error("Unauthorized");
+    await requireAdmin(ctx);
 
     const existing = await ctx.db.query("appConfig").first();
     const phones = new Set(existing?.allowedPhones ?? []);
@@ -138,11 +132,7 @@ export const removeAllowedUser = mutation({
     email: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const requestingUser = await ctx.db
-      .query("users")
-      .withIndex("by_user_id", (q) => q.eq("userId", args.requestingUserId))
-      .first();
-    if (!requestingUser?.isAdmin) throw new Error("Unauthorized");
+    await requireAdmin(ctx);
 
     const existing = await ctx.db.query("appConfig").first();
     if (!existing) return;

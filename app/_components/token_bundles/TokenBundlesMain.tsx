@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 
@@ -14,7 +14,8 @@ type TokenBundle = {
 };
 
 export default function TokenBundlesMain() {
-  const bundles = useQuery(api.features.tokenBundles.getAllTokenBundles, {});
+  const { isAuthenticated } = useConvexAuth();
+  const bundles = useQuery(api.features.tokenBundles.getAllTokenBundles, isAuthenticated ? {} : "skip");
   const createBundle = useMutation(api.features.tokenBundles.createTokenBundle);
   const updateBundle = useMutation(api.features.tokenBundles.updateTokenBundle);
   const removeBundle = useMutation(api.features.tokenBundles.deleteTokenBundle);

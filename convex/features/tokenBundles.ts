@@ -1,3 +1,4 @@
+import { requireAdmin } from "../adminAuth";
 import { v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 
@@ -12,6 +13,7 @@ export const createTokenBundle = mutation({
     description: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     if (args.price <= 0) {
       throw new Error("Price must be greater than 0");
     }
@@ -51,6 +53,7 @@ export const updateTokenBundle = mutation({
     isActive: v.boolean(),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const existing = await ctx.db.get(args.tokenBundleId);
     if (!existing) {
       throw new Error("Token bundle not found");
@@ -86,6 +89,7 @@ export const deleteTokenBundle = mutation({
     tokenBundleId: v.id("tokenBundles"),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const existing = await ctx.db.get(args.tokenBundleId);
     if (!existing) {
       throw new Error("Token bundle not found");
@@ -106,6 +110,7 @@ export const deleteTokenBundle = mutation({
 export const getAllTokenBundles = query({
   args: {},
   handler: async (ctx) => {
+    await requireAdmin(ctx);
     return await ctx.db.query("tokenBundles").collect();
   },
 });

@@ -1,3 +1,4 @@
+import { requireAdmin } from "../adminAuth";
 import { mutation, query } from "../_generated/server";
 import { v } from "convex/values";
 
@@ -13,6 +14,7 @@ const stepValidator = v.object({
 export const getAll = query({
   args: {},
   handler: async (ctx) => {
+    await requireAdmin(ctx);
     return ctx.db.query("serverPatternOffers").order("desc").collect();
   },
 });
@@ -37,6 +39,7 @@ export const create = mutation({
     steps: v.array(stepValidator),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     return ctx.db.insert("serverPatternOffers", {
       name: args.name,
       price: args.price,
@@ -61,6 +64,7 @@ export const update = mutation({
     steps: v.array(stepValidator),
   },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     const { id, ...fields } = args;
     await ctx.db.patch(id, fields);
   },
@@ -69,6 +73,7 @@ export const update = mutation({
 export const remove = mutation({
   args: { id: v.id("serverPatternOffers") },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     await ctx.db.delete(args.id);
   },
 });
@@ -76,6 +81,7 @@ export const remove = mutation({
 export const toggleActive = mutation({
   args: { id: v.id("serverPatternOffers"), isActive: v.boolean() },
   handler: async (ctx, args) => {
+    await requireAdmin(ctx);
     await ctx.db.patch(args.id, { isActive: args.isActive });
   },
 });
