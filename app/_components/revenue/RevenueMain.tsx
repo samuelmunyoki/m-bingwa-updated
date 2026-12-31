@@ -233,6 +233,9 @@ function ActiveUsersChart({ userId }: { userId: string }) {
       )}
 
       {trackingNote && <p className="mt-2 text-[11px] text-neutral-400">{trackingNote}</p>}
+      <p className="mt-2 text-[11px] text-neutral-400">
+        Recent days can still go up: a phone that was offline sends that day&apos;s messages later.
+      </p>
     </div>
   );
 }

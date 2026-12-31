@@ -194,19 +194,45 @@ export default function AirtimePartnerMain({ userId }: { userId: string }) {
                     <p className="text-xs text-white/80">{form.description || "Short description"}</p>
                   </div>
                 )}
-                {banner && form.description && (
-                  <p className="text-xs text-neutral-300 break-words">{form.description}</p>
+                {banner && (
+                  <div className="rounded-2xl border border-emerald-500/35 bg-neutral-900 p-4 space-y-2.5">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-emerald-800 text-lg font-bold text-white">
+                        {form.name.trim().charAt(0).toUpperCase() || "P"}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-white break-words">{form.name || "Partner name"}</p>
+                        <p className="flex items-center gap-1 text-[11px] text-emerald-400">
+                          <BadgeCheck className="h-3.5 w-3.5" /> Official M-Bingwa partner
+                        </p>
+                      </div>
+                    </div>
+                    {form.headline && (
+                      <p className="text-lg font-bold leading-snug text-white break-words">{form.headline}</p>
+                    )}
+                    {form.description && (
+                      <p className="text-xs leading-relaxed text-neutral-400 break-words">{form.description}</p>
+                    )}
+                  </div>
                 )}
                 <div className="space-y-1 text-xs text-neutral-300">
-                  <p className="flex items-center gap-2">
-                    <BadgeCheck className="h-4 w-4 text-emerald-400" /> Official M-Bingwa partner
-                  </p>
-                  {form.phone && (
+                  {!banner && (
                     <p className="flex items-center gap-2">
-                      <Phone className="h-4 w-4 text-emerald-400" /> {form.phone}
+                      <BadgeCheck className="h-4 w-4 text-emerald-400" /> Official M-Bingwa partner
                     </p>
                   )}
                 </div>
+                {form.phone && (
+                  <div className="flex items-center gap-3 rounded-2xl border-2 border-emerald-500 bg-emerald-500/10 p-3.5">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white">
+                      <Phone className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[11px] text-neutral-400">Tap to call</p>
+                      <p className="text-xl font-bold tracking-wide text-white break-all">{form.phone}</p>
+                    </div>
+                  </div>
+                )}
                 <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500 py-2.5 text-sm font-semibold text-white">
                   {form.buttonText || "Get Airtime"} <ArrowRight className="h-4 w-4" />
                 </div>
