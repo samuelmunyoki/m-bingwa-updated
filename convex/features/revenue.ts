@@ -26,6 +26,25 @@ export const getRevenueStats = query({
       (u) => u.isSubscribed === true && (u.subscriptionEnds ?? 0) > nowSeconds
     ).length;
 
+    // One small row per user for the Revenue page tabs, built from the same read as above.
+    const userRows = allUsers.map((u) => {
+      const ends = u.subscriptionEnds ?? 0;
+      const tokens = u.tokenBalance ?? 0;
+      const group: "days" | "tokens" | "none" =
+        u.isSubscribed === true && ends > nowSeconds ? "days" : tokens > 0 ? "tokens" : "none";
+      return {
+        id: u._id,
+        name: u.name,
+        phone: u.phoneNumber ?? "",
+        // "YYYY-MM-DD HH:mm", East Africa time. The stored text survives expiry.
+        endDate: ends
+          ? new Date(ends * 1000 + 3 * 60 * 60 * 1000).toISOString().slice(0, 16).replace("T", " ")
+          : u.subscriptionEndDate ?? "",
+        tokens,
+        group,
+      };
+    });
+
     // Day/month boundaries in Africa/Nairobi (EAT, UTC+3, no DST) — matches
     // messageDailyStats.ts getDayStart() / transactions.tsx nairobiStartOfDay().
     // NOT the server's UTC midnight, or sales made between midnight and 3 AM
@@ -69,6 +88,7 @@ export const getRevenueStats = query({
         mpesa:   mpesaTotal,
         airtime: airtimeTotal,
       },
+      users: userRows,
       // Raw points for client-side chart bucketing
       chart: {
         mpesa:   mpesaTxs.map((t) => ({ ts: t._creationTime, amount: t.amount ?? 0 })),

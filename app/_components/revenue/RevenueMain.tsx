@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { useQuery, useConvexAuth } from "convex/react";
+import { UserGroups } from "./UserGroups";
 import { api } from "@/convex/_generated/api";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
@@ -319,6 +320,9 @@ export default function RevenueMain({ userId }: { userId: string }) {
                 color="bg-blue-100 dark:bg-blue-900/40"
               />
             </div>
+
+            {/* Users by access: days, tokens only, none */}
+            <UserGroups users={data?.users} />
 
             {/* Chart */}
             <div className="rounded-2xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 p-4">
