@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { requireAdmin } from "../adminAuth";
 import { mutation, query } from "../_generated/server";
 import { BackendResponse } from "../../lib/custom_types";
 
@@ -9,6 +10,7 @@ export const createOrUpdateSubscriptionPrice = mutation({
     paymentAccount: v.string(),
   },
   handler: async (ctx, { price, paymentAccount, paymentMethod }) => {
+    await requireAdmin(ctx);
     try {
       const subPriceexists = await ctx.db.query("subscription_price").first();
       if (subPriceexists) {

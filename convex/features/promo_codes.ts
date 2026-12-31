@@ -1,11 +1,11 @@
 import { v } from "convex/values";
-import { mutation, query } from "../_generated/server";
+import { internalMutation, mutation, query } from "../_generated/server";
 import { subscriptionDateFields } from "../subscriptionDates";
 
 /**
  * Create a new promo code
  */
-export const createPromoCode = mutation({
+export const createPromoCode = internalMutation({
   args: {
     promoCode: v.string(),
     validDays: v.number(),

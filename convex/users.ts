@@ -12,7 +12,7 @@ import {
   MutationCtx,
 } from "./_generated/server";
 import { BackendResponse } from "../lib/custom_types";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { v4 as uuidv4 } from "uuid";
 
 export const updateOrcreateUser = mutation({
@@ -400,7 +400,7 @@ export const changePhoneNumber = mutation({
   },
 });
 
-export const activateSubscription = mutation({
+export const activateSubscription = internalMutation({
   args: {
     checkoutRequestID: v.string(),
   },
@@ -455,7 +455,7 @@ export const activateSubscription = mutation({
 // setting subscriptionEnds. Bundle is looked up live at credit time, not snapshotted at
 // purchase time (an admin edit/delete mid-payment is an accepted rare edge case, not guarded
 // against — see project_token_subscription_feature).
-export const creditTokenBundlePurchase = mutation({
+export const creditTokenBundlePurchase = internalMutation({
   args: {
     checkoutRequestID: v.string(),
   },
@@ -521,7 +521,7 @@ export const consumeToken = mutation({
   },
 });
 
-export const deActivateSubscription = mutation({
+export const deActivateSubscription = internalMutation({
   args: { checkoutRequestID: v.string() },
   handler: async (ctx, args) => {
     try {
@@ -640,7 +640,7 @@ export const checkExpiry = mutation({
           // Handle subscription deactivation only when it has actually expired
           if (timeUntilExpiry <= 0 && user.isSubscribed) {
             try {
-              await ctx.runMutation(api.users.deActivateSubscription, {
+              await ctx.runMutation(internal.users.deActivateSubscription, {
                 checkoutRequestID: user.subscriptionId,
               });
 
@@ -1293,7 +1293,7 @@ export const clearDeviceSession = mutation({
   },
 });
 
-export const clearUserSubscription = mutation({
+export const clearUserSubscription = internalMutation({
   args: {
     userId: v.string(),
   },

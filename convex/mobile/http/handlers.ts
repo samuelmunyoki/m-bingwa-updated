@@ -3480,6 +3480,10 @@ export const createPromoCode = httpAction(async (ctx, request) => {
     return createResponse("error", null, "Invalid JSON body");
   }
 
+  if (!process.env.ADMIN_SECRET_KEY || body?.secretKey !== process.env.ADMIN_SECRET_KEY) {
+    return createResponse("error", null, "Unauthorized");
+  }
+
   const { promoCode, validDays, description, endDate, maxUsages } = body;
 
   // Validate required fields
@@ -3492,7 +3496,7 @@ export const createPromoCode = httpAction(async (ctx, request) => {
   }
 
   try {
-    const result = await ctx.runMutation(api.features.promo_codes.createPromoCode, {
+    const result = await ctx.runMutation(internal.features.promo_codes.createPromoCode, {
       promoCode,
       validDays,
       description: description || undefined,
@@ -6501,6 +6505,11 @@ export const getPhoneByUserId = httpAction(async (ctx, request) => {
 export const clearUserSubscriptionHttp = httpAction(async (ctx, request) => {
   console.log("🔥 clearUserSubscriptionHttp called");
 
+  const body = await request.json().catch(() => null);
+  if (!process.env.ADMIN_SECRET_KEY || body?.secretKey !== process.env.ADMIN_SECRET_KEY) {
+    return createResponse("error", null, "Unauthorized");
+  }
+
   const url = new URL(request.url);
   const pathParts = url.pathname.split('/').filter(p => p);
   const userId = pathParts[pathParts.length - 1];
@@ -6513,7 +6522,7 @@ export const clearUserSubscriptionHttp = httpAction(async (ctx, request) => {
   }
 
   try {
-    const result = await ctx.runMutation(api.users.clearUserSubscription, { userId });
+    const result = await ctx.runMutation(internal.users.clearUserSubscription, { userId });
 
     return new Response(
       JSON.stringify(result),
