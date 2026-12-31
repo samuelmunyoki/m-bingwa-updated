@@ -114,7 +114,7 @@ export const postStKPushCallback = httpAction(async (ctx, request) => {
         ResultCode === 0 &&
         existingMpesaTransaction.paymentFor === "SUBSCRIPTION"
       ) {
-        await ctx.runMutation(api.users.activateSubscription, {
+        await ctx.runMutation(internal.users.activateSubscription, {
           checkoutRequestID: existingMpesaTransaction.checkoutRequestID,
         });
       }
@@ -124,7 +124,7 @@ export const postStKPushCallback = httpAction(async (ctx, request) => {
         ResultCode === 0 &&
         existingMpesaTransaction.paymentFor === "TOKEN_BUNDLE"
       ) {
-        await ctx.runMutation(api.users.creditTokenBundlePurchase, {
+        await ctx.runMutation(internal.users.creditTokenBundlePurchase, {
           checkoutRequestID: existingMpesaTransaction.checkoutRequestID,
         });
       }
