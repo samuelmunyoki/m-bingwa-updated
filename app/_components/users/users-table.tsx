@@ -233,7 +233,7 @@ export function UsersTable() {
     onRowSelectionChange: setRowSelection,
     initialState: {
       pagination: {
-        pageSize: 5,
+        pageSize: 20,
       },
     },
     state: {
