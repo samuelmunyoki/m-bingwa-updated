@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 
@@ -37,7 +37,8 @@ type Offer = {
 };
 
 export default function PatternOffersMain({ userId }: { userId: string }) {
-  const offers = useQuery(api.features.serverPatternOffers.getAll, {});
+  const { isAuthenticated } = useConvexAuth();
+  const offers = useQuery(api.features.serverPatternOffers.getAll, isAuthenticated ? {} : "skip");
   const createOffer = useMutation(api.features.serverPatternOffers.create);
   const updateOffer = useMutation(api.features.serverPatternOffers.update);
   const removeOffer = useMutation(api.features.serverPatternOffers.remove);

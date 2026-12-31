@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useRef, useEffect } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 
@@ -61,7 +61,8 @@ const normName = (n: string) => n.trim().replace(/\s+/g, " ").toLowerCase();
 const errText = (e: any, fallback: string) => (typeof e?.data === "string" ? e.data : e?.message ?? fallback);
 
 export default function SafAppOffersMain({ userId }: { userId: string }) {
-  const offers = useQuery(api.features.serverSafAppOffers.getAll, {});
+  const { isAuthenticated } = useConvexAuth();
+  const offers = useQuery(api.features.serverSafAppOffers.getAll, isAuthenticated ? {} : "skip");
   const createOffer = useMutation(api.features.serverSafAppOffers.create);
   const updateOffer = useMutation(api.features.serverSafAppOffers.update);
   const removeOffer = useMutation(api.features.serverSafAppOffers.remove);

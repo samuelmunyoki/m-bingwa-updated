@@ -1,15 +1,11 @@
+import { requireAdmin } from "../adminAuth";
 import { v } from "convex/values";
 import { query } from "../_generated/server";
 
 export const getRevenueStats = query({
   args: { requestingUserId: v.string() },
   handler: async (ctx, args) => {
-    // Admin-only
-    const requestingUser = await ctx.db
-      .query("users")
-      .withIndex("by_user_id", (q) => q.eq("userId", args.requestingUserId))
-      .first();
-    if (!requestingUser?.isAdmin) throw new Error("Unauthorized");
+    await requireAdmin(ctx);
 
     // All successful M-Pesa subscription payments
     const allMpesa = await ctx.db.query("mpesa_transactions").collect();
@@ -92,11 +88,7 @@ const ACTIVE_USERS_TRACKING_START_MS = Date.UTC(2026, 8, 1) - ACTIVE_USERS_EAT_O
 export const getActiveUsersByDay = query({
   args: { requestingUserId: v.string(), weekStart: v.number() },
   handler: async (ctx, args) => {
-    const requestingUser = await ctx.db
-      .query("users")
-      .withIndex("by_user_id", (q) => q.eq("userId", args.requestingUserId))
-      .first();
-    if (!requestingUser?.isAdmin) throw new Error("Unauthorized");
+    await requireAdmin(ctx);
 
     const DAY_MS = 86_400_000;
     const days: { dayStart: number; count: number }[] = [];

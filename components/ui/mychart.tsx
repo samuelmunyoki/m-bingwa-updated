@@ -13,11 +13,12 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart";
-import { useQuery } from "convex/react";
+import { useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 
 function MyChart() {
-  const chartData = useQuery(api.features.analytics.getAnalyticsData) || [];
+  const { isAuthenticated } = useConvexAuth();
+  const chartData = useQuery(api.features.analytics.getAnalyticsData, isAuthenticated ? {} : "skip") || [];
 
   const chartConfig = {
     views: {

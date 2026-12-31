@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useConvexAuth } from "convex/react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -12,10 +12,11 @@ function MyMessages() {
   const [cursor, setCursor] = useState<number | undefined>(undefined);
   const limit = 10;
 
-  const result = useQuery(api.features.notifications.getPaginatedNotifications, {
-    cursor,
-    limit,
-  });
+  const { isAuthenticated } = useConvexAuth();
+  const result = useQuery(
+    api.features.notifications.getPaginatedNotifications,
+    isAuthenticated ? { cursor, limit } : "skip"
+  );
 
   const notifications = result?.notifications ?? [];
   const newCursor = result?.cursor;

@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/table";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, useQuery, useConvexAuth } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { toast } from "sonner";
 import { UserSubscriptionModal } from "@/components/ui/user-modal";
@@ -61,7 +61,8 @@ export function UsersTable() {
     null
   );
 
-  const dataQuery = useQuery(api.users.getAllUsers);
+  const { isAuthenticated } = useConvexAuth();
+  const dataQuery = useQuery(api.users.getAllUsers, isAuthenticated ? {} : "skip");
   const toggleUserSuspension = useMutation(api.users.toggleUserSuspension);
   const toggleUserAdmin = useMutation(api.users.setorUnsetAdmin);
 

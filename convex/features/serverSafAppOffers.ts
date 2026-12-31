@@ -1,3 +1,4 @@
+import { requireAdmin } from "../adminAuth";
 import { mutation, query, MutationCtx } from "../_generated/server";
 import { v, ConvexError } from "convex/values";
 
@@ -31,14 +32,6 @@ const REQUIRED_FIELDS: Record<string, ("target" | "button" | "value")[]> = {
   SCROLL_UNTIL: ["target"],
   READ_RESULT: [],
 };
-
-async function requireAdmin(ctx: MutationCtx, requestingUserId: string) {
-  const user = await ctx.db
-    .query("users")
-    .withIndex("by_user_id", (q) => q.eq("userId", requestingUserId))
-    .first();
-  if (!user?.isAdmin) throw new Error("Unauthorized");
-}
 
 function checkAndNormalize(name: string, price: number, offerType: string, steps: Step[]): Step[] {
   if (!name.trim()) throw new Error("Name is required");
@@ -88,6 +81,7 @@ async function assertNoDuplicate(
 export const getAll = query({
   args: {},
   handler: async (ctx) => {
+    await requireAdmin(ctx);
     return ctx.db.query("serverSafAppOffers").order("desc").collect();
   },
 });
@@ -111,7 +105,7 @@ export const create = mutation({
     steps: v.array(stepValidator),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx, args.requestingUserId);
+    await requireAdmin(ctx);
     const steps = checkAndNormalize(args.name, args.price, args.offerType, args.steps);
     await assertNoDuplicate(ctx, args.name, args.price, true);
     return ctx.db.insert("serverSafAppOffers", {
@@ -137,7 +131,7 @@ export const update = mutation({
     steps: v.array(stepValidator),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx, args.requestingUserId);
+    await requireAdmin(ctx);
     const steps = checkAndNormalize(args.name, args.price, args.offerType, args.steps);
     await assertNoDuplicate(ctx, args.name, args.price, args.isActive, args.id);
     await ctx.db.patch(args.id, {
@@ -153,7 +147,7 @@ export const update = mutation({
 export const remove = mutation({
   args: { requestingUserId: v.string(), id: v.id("serverSafAppOffers") },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx, args.requestingUserId);
+    await requireAdmin(ctx);
     await ctx.db.delete(args.id);
   },
 });
@@ -165,7 +159,7 @@ export const toggleActive = mutation({
     isActive: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await requireAdmin(ctx, args.requestingUserId);
+    await requireAdmin(ctx);
     if (args.isActive) {
       const offer = await ctx.db.get(args.id);
       if (offer) await assertNoDuplicate(ctx, offer.name, offer.price, true, args.id);
