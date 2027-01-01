@@ -106,6 +106,9 @@ export const getOverview = query({
     return {
       noAccess,
       willReceive: list.length,
+      recipients: list
+        .map((r) => ({ name: usersById.get(r.userId)?.name ?? "", phone: r.phone }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
       skipped,
       myPhone: users.find((u) => u.userId === identity?.subject)?.phoneNumber ?? "",
       stopped: stopped.map((s) => ({ phone: s.phone, stoppedAt: s.stoppedAt ?? 0 })),

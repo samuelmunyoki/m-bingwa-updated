@@ -34,6 +34,8 @@ export default function PromoSmsMain() {
   const [message, setMessage] = useState(DEFAULT_MESSAGE);
   const [testPhone, setTestPhone] = useState<string | null>(null);
   const [blockPhone, setBlockPhone] = useState("");
+  const [showList, setShowList] = useState(false);
+  const [search, setSearch] = useState("");
   // Set while the confirm box is open; one ID per confirmation, so a double tap cannot send twice.
   const [requestId, setRequestId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,6 +46,12 @@ export default function PromoSmsMain() {
   const canSend = !!message.trim() && !tooLong && !busy;
   const phone = testPhone ?? data?.myPhone ?? "";
   const lastReal = data?.history.find((h) => !h.isTest);
+  const term = search.trim().toLowerCase();
+  // "0712..." typed in the search box also finds "254712...".
+  const phoneTerm = term.replace(/\s/g, "").replace(/^0/, "254");
+  const shown = (data?.recipients ?? []).filter(
+    (r) => !term || r.name.toLowerCase().includes(term) || r.phone.includes(phoneTerm)
+  );
 
   const run = async (work: () => Promise<{ ok: boolean; error?: string }>, success: string) => {
     setBusy(true);
@@ -78,6 +86,32 @@ export default function PromoSmsMain() {
                   {data.skipped.hasAccess} number also has access · {data.skipped.stopped} don&apos;t send ·{" "}
                   {data.skipped.repeated} repeated number
                 </p>
+                <Button variant="outline" size="sm" onClick={() => setShowList(!showList)}>
+                  {showList ? "Hide numbers" : "Show numbers"}
+                </Button>
+                {showList && (
+                  <div className="space-y-2">
+                    <Input placeholder="Search name or number" value={search} onChange={(e) => setSearch(e.target.value)} />
+                    <div className="max-h-80 overflow-y-auto divide-y divide-neutral-200 dark:divide-neutral-700">
+                      {shown.map((r) => (
+                        <div key={r.phone} className="flex items-center justify-between gap-2 py-1.5 text-sm">
+                          <span className="flex-1 truncate text-neutral-700 dark:text-neutral-200">{r.name || "No name"}</span>
+                          <span className="text-neutral-500 tabular-nums">{r.phone}</span>
+                          <button
+                            className="text-xs text-red-600 underline whitespace-nowrap"
+                            disabled={busy}
+                            onClick={() =>
+                              run(() => setStopped({ phone: r.phone, stopped: true }), `${r.phone} added to Don't send to.`)
+                            }
+                          >
+                            Don&apos;t send
+                          </button>
+                        </div>
+                      ))}
+                      {shown.length === 0 && <p className="py-2 text-sm text-neutral-400">Nobody found.</p>}
+                    </div>
+                  </div>
+                )}
               </>
             ) : (
               <p className="text-sm text-neutral-400">Loading...</p>
