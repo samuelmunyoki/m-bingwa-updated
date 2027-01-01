@@ -78,9 +78,7 @@ function genRevenueBars(
 // ─── Formatters ───────────────────────────────────────────────────────────────
 
 function fmtKsh(v: number): string {
-  if (v >= 1_000_000) return `KSh ${(v / 1_000_000).toFixed(1)}M`;
-  if (v >= 1_000) return `KSh ${(v / 1_000).toFixed(1)}K`;
-  return `KSh ${v.toFixed(0)}`;
+  return `KSh ${v.toLocaleString("en-US")}`;
 }
 
 // ─── Tooltip ──────────────────────────────────────────────────────────────────
@@ -91,8 +89,11 @@ const CustomTooltip = ({ active, payload, label }: { active?: boolean; payload?:
     <div className="bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl px-3 py-2 shadow-xl text-xs">
       <p className="font-bold text-neutral-700 dark:text-neutral-200 mb-1">{label}</p>
       {payload.map((p, i) => (
-        <p key={i} style={{ color: p.color }}>{p.name}: {fmtKsh(p.value)}</p>
+        <p key={i} style={{ color: p.color }}>{p.name === "mpesa" ? "M-Pesa" : "Airtime"}: {fmtKsh(p.value)}</p>
       ))}
+      <p className="mt-1 pt-1 border-t border-neutral-200 dark:border-neutral-700 font-bold text-neutral-700 dark:text-neutral-200">
+        Total: {fmtKsh(payload.reduce((s, p) => s + p.value, 0))}
+      </p>
     </div>
   );
 };
