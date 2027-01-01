@@ -37,6 +37,7 @@ import USSD_DialerMain from "@/app/_components/ussd_dialer";
 import SchedulerMain from "@/app/_components/scheduler";
 import BlacklistMain from "@/app/_components/blacklist";
 import BulkSmsMain from "@/app/_components/bulk_sms/BulkSmsMain";
+import PromoSmsMain from "@/app/_components/promo_sms/PromoSmsMain";
 import SettingsMain from "@/app/_components/settings";
 import StatisticsMain from "@/app/_components/statistics";
 // import ConvexMigration from "@/app/_components/migration";
@@ -367,7 +368,7 @@ export default function Dashboard() {
       ),
     },
     {
-      label: "SMS Broadcast",
+      label: "Promo SMS",
       href: "#",
       icon: (
         <IconDeviceMobileMessage className="text-teal-500 h-5 w-5 flex-shrink-0" />
@@ -600,6 +601,7 @@ export default function Dashboard() {
           />
         )}
         {navItem === "Users" && isAdmin && <UsersMain />}
+        {navItem === "Promo SMS" && isAdmin && <PromoSmsMain />}
         {navItem === "Settings" && <SettingsMain user={dbUser} />}
         {navItem === "Store" && <StoreMain userId={activeProfileId} />}
         {navItem === "Transactions" && <TransactionsMain userId={activeProfileId} />}

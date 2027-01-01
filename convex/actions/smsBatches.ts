@@ -11,8 +11,9 @@ const GROUP_SIZE = 20;
 const CALL_TIMEOUT_MS = 20 * 1000;
 const RUN_LIMIT_MS = 8 * 60 * 1000; // an action may run 10 min; hand over before that
 const BAD_GROUPS_BEFORE_GIVING_UP = 3;
-// Bulk/promotional texts go out under this promo sender ID, NEVER the transactional M-BINGWA
+// Users' Bulk SMS goes out under this promo sender ID, NEVER the transactional M-BINGWA
 // one (SMS_SENDER_ID): promo traffic on the transactional ID could get it flagged and closed.
+// The one exception is the admin's own Promo SMS (route SYSTEM), by the owner's decision.
 // Settings (Convex dashboard): SMS_BULK_API_KEY, SMS_BULK_PARTNER_ID, and optionally
 // SMS_BULK_SEND_ENDPOINT (defaults to the same address as the transactional account).
 const BULK_SENDER_ID = "TechEagle"; // spelled exactly as the SMS company's panel shows it
@@ -152,6 +153,16 @@ export const sendBatch = internalAction({
       } else {
         console.error("BULK_SMS: Bulk SMS settings (SMS_BULK_API_KEY / SMS_BULK_PARTNER_ID) are missing.");
       }
+    } else if (claim.route === "SYSTEM") {
+      const apiKey = process.env.SMS_API_KEY;
+      const partnerID = process.env.SMS_PARTNER_ID;
+      const senderId = process.env.SMS_SENDER_ID;
+      const endpoint = process.env.SMS_SEND_ENDPOINT;
+      if (apiKey && partnerID && senderId && endpoint) {
+        cfg = { apiKey, partnerID, senderId, endpoint };
+      } else {
+        console.error("PROMO_SMS: system SMS settings are missing.");
+      }
     } else if (claim.route === "TEXTSMS" || claim.route === "BYTEWAVE") {
       // Own-keys route: the user's own account, decrypted only here, only for this send.
       try {
@@ -179,7 +190,7 @@ export const sendBatch = internalAction({
       }
     }
     if (!cfg) {
-      await abandonAll(claim.route === "BUILTIN" ? "SMS service not set up" : "your provider keys could not be used");
+      await abandonAll(claim.route === "BUILTIN" || claim.route === "SYSTEM" ? "SMS service not set up" : "your provider keys could not be used");
       await ctx.runMutation(internal.features.smsBatches.finishBatch, { batchId: args.batchId, token });
       return;
     }
@@ -201,7 +212,7 @@ export const sendBatch = internalAction({
       if (group.stale) return; // another sender took over
       if (group.messages.length === 0) break;
 
-      const results = await Promise.all(group.messages.map((m) => sendOne(config, claim.message, m)));
+      const results = await Promise.all(group.messages.map((m) => sendOne(config, m.text ?? claim.message, m)));
       await ctx.runMutation(internal.features.smsBatches.recordResults, {
         batchId: args.batchId,
         token,
@@ -236,10 +247,19 @@ const DELIVERY_CHECKS_PER_RUN = 100;
 export const checkDeliveries = internalAction({
   args: {},
   handler: async (ctx) => {
-    const apiKey = process.env.SMS_BULK_API_KEY;
-    const partnerID = process.env.SMS_BULK_PARTNER_ID;
-    const endpoint = process.env.SMS_BULK_DELIVERY_REPORT_ENDPOINT || process.env.SMS_DELIVERY_REPORT_ENDPOINT;
-    if (!apiKey || !partnerID || !endpoint) return;
+    // Each number is asked about on the account that sent it.
+    const bulk = {
+      apiKey: process.env.SMS_BULK_API_KEY,
+      partnerID: process.env.SMS_BULK_PARTNER_ID,
+      endpoint: process.env.SMS_BULK_DELIVERY_REPORT_ENDPOINT || process.env.SMS_DELIVERY_REPORT_ENDPOINT,
+    };
+    const system = {
+      apiKey: process.env.SMS_API_KEY,
+      partnerID: process.env.SMS_PARTNER_ID,
+      endpoint: process.env.SMS_DELIVERY_REPORT_ENDPOINT,
+    };
+    const ready = (c: typeof bulk) => !!(c.apiKey && c.partnerID && c.endpoint);
+    if (!ready(bulk) && !ready(system)) return;
 
     const due = await ctx.runQuery(internal.features.smsBatches.listDueDeliveryChecks, {
       limit: DELIVERY_CHECKS_PER_RUN,
@@ -247,11 +267,14 @@ export const checkDeliveries = internalAction({
     if (due.length === 0) return;
 
     const seenUnknown = new Set<string>();
-    const ask = async (m: { id: any; providerMessageId: string }) => {
+    const ask = async (m: { id: any; providerMessageId: string; system: boolean }) => {
+      const account = m.system ? system : bulk;
+      if (!ready(account)) return { id: m.id, outcome: "PENDING" as const };
+      const { apiKey, partnerID, endpoint } = account;
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), CALL_TIMEOUT_MS);
       try {
-        const res = await fetch(endpoint, {
+        const res = await fetch(endpoint!, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ apikey: apiKey, partnerID, messageID: m.providerMessageId }),

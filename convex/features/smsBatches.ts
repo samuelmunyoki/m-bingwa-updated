@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "../_generated/server";
+import { internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { spentSoFar } from "./smsWallet";
@@ -13,7 +13,7 @@ import { PRICE_PER_PART } from "./smsPricing";
 // Part sizes and limits live here (same values as the app's SmsRules). The price lives in smsPricing.ts.
 const PLAIN_PART_LIMIT = 160;
 const SPECIAL_PART_LIMIT = 70;
-const MAX_PARTS = 10;
+export const MAX_PARTS = 10;
 const MAX_RECIPIENTS_PER_BATCH = 5000;
 const LEASE_MS = 3 * 60 * 1000;
 
@@ -37,7 +37,7 @@ const notSentText = (refunded: boolean, detail?: string) =>
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-const partsFor = (message: string): number => {
+export const partsFor = (message: string): number => {
   if (message.length === 0) return 1;
   const special = [...message].some((c) => c.charCodeAt(0) > 0x7f) || /[\ud800-\udfff]/.test(message);
   const limit = special ? SPECIAL_PART_LIMIT : PLAIN_PART_LIMIT;
@@ -45,6 +45,46 @@ const partsFor = (message: string): number => {
 };
 
 const PHONE_RE = /^254[17]\d{8}$/;
+
+// Admin Promo SMS: no wallet charge, and each number has its own text. The caller checks admin.
+export const insertPromoBatch = async (
+  ctx: MutationCtx,
+  args: {
+    userId: string;
+    requestId: string;
+    message: string;
+    parts: number;
+    messages: { phone: string; text: string }[];
+  }
+): Promise<Id<"smsBatches">> => {
+  const now = Date.now();
+  const batchId = await ctx.db.insert("smsBatches", {
+    userId: args.userId,
+    requestId: args.requestId,
+    message: args.message,
+    route: "SYSTEM",
+    recipients: args.messages.length,
+    parts: args.parts,
+    status: "QUEUED",
+    delivered: 0,
+    failed: 0,
+    createdAt: now,
+    source: "PROMO", // keeps it out of the Bulk SMS History list
+  });
+  for (const m of args.messages) {
+    await ctx.db.insert("smsBatchMessages", {
+      batchId,
+      userId: args.userId,
+      phone: m.phone,
+      text: m.text,
+      system: true,
+      status: "PENDING",
+      createdAt: now,
+    });
+  }
+  await ctx.scheduler.runAfter(0, internal.actions.smsBatches.sendBatch, { batchId });
+  return batchId;
+};
 
 // Check, charge and record a batch, then hand it to the background sender.
 export const createBatch = internalMutation({
@@ -286,7 +326,7 @@ export const claimNextGroup = internalMutation({
   handler: async (ctx, args) => {
     const batch = await ctx.db.get(args.batchId);
     if (!batch || batch.leaseToken !== args.token) {
-      return { stale: true as const, messages: [] as { id: any; phone: string }[] };
+      return { stale: true as const, messages: [] as { id: any; phone: string; text?: string }[] };
     }
     const now = Date.now();
     await ctx.db.patch(args.batchId, { leaseUntil: now + LEASE_MS });
@@ -297,7 +337,7 @@ export const claimNextGroup = internalMutation({
     for (const m of rows) {
       await ctx.db.patch(m._id, { attemptedAt: now });
     }
-    return { stale: false as const, messages: rows.map((m) => ({ id: m._id, phone: m.phone })) };
+    return { stale: false as const, messages: rows.map((m) => ({ id: m._id, phone: m.phone, text: m.text })) };
   },
 });
 
@@ -334,8 +374,8 @@ export const recordResults = internalMutation({
         await ctx.db.patch(r.id, {
           status: "SENT",
           providerMessageId: r.providerMessageId,
-          // Delivery results are only looked up for the built-in route (own-keys: later)
-          nextCheckAt: batch.route === "BUILTIN" ? now + FIRST_DELIVERY_CHECK_MS : NEVER,
+          // Delivery results are only looked up for our own two accounts (own-keys: later)
+          nextCheckAt: batch.route === "BUILTIN" || batch.route === "SYSTEM" ? now + FIRST_DELIVERY_CHECK_MS : NEVER,
           updatedAt: now,
         });
         continue;
@@ -572,7 +612,7 @@ export const listDueDeliveryChecks = internalQuery({
       .take(args.limit);
     return rows
       .filter((m) => m.providerMessageId)
-      .map((m) => ({ id: m._id, providerMessageId: m.providerMessageId as string }));
+      .map((m) => ({ id: m._id, providerMessageId: m.providerMessageId as string, system: m.system === true }));
   },
 });
 
