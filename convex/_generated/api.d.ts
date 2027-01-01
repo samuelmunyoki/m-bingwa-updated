@@ -48,6 +48,7 @@ import type * as features_onlineBridge from "../features/onlineBridge.js";
 import type * as features_otps from "../features/otps.js";
 import type * as features_pendingDeletions from "../features/pendingDeletions.js";
 import type * as features_phoneProfiles from "../features/phoneProfiles.js";
+import type * as features_promoSms from "../features/promoSms.js";
 import type * as features_promo_codes from "../features/promo_codes.js";
 import type * as features_repeatTopup from "../features/repeatTopup.js";
 import type * as features_retryConfigs from "../features/retryConfigs.js";
@@ -135,6 +136,7 @@ declare const fullApi: ApiFromModules<{
   "features/otps": typeof features_otps;
   "features/pendingDeletions": typeof features_pendingDeletions;
   "features/phoneProfiles": typeof features_phoneProfiles;
+  "features/promoSms": typeof features_promoSms;
   "features/promo_codes": typeof features_promo_codes;
   "features/repeatTopup": typeof features_repeatTopup;
   "features/retryConfigs": typeof features_retryConfigs;

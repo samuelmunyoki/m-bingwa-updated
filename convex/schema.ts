@@ -1067,7 +1067,8 @@ export default defineSchema({
     userId: v.string(),
     requestId: v.string(), // made by the app; a repeat of the same id is ignored (no double send/charge)
     message: v.string(),
-    route: v.union(v.literal("BUILTIN"), v.literal("BYTEWAVE"), v.literal("TEXTSMS")),
+    // SYSTEM = admin Promo SMS, sent from the system account under the M-Bingwa sender ID.
+    route: v.union(v.literal("BUILTIN"), v.literal("BYTEWAVE"), v.literal("TEXTSMS"), v.literal("SYSTEM")),
     recipients: v.number(),
     parts: v.number(),
     cost: v.optional(v.number()), // absent on the own-keys routes (provider bills the user)
@@ -1087,7 +1088,7 @@ export default defineSchema({
     leaseToken: v.optional(v.string()),
     // Campaign auto-replies sent as a sender-ID text. Hidden from the Bulk SMS History list and
     // cleaned up after 90 days. Absent on normal Bulk SMS batches.
-    source: v.optional(v.literal("CAMPAIGN")),
+    source: v.optional(v.union(v.literal("CAMPAIGN"), v.literal("PROMO"))),
   })
     .index("by_userId_and_createdAt", ["userId", "createdAt"])
     .index("by_userId_and_source_and_createdAt", ["userId", "source", "createdAt"])
@@ -1108,6 +1109,9 @@ export default defineSchema({
     ),
     failureReason: v.optional(v.string()),
     providerMessageId: v.optional(v.string()),
+    // Promo SMS only: this number's own text (it carries their stop link), and which account sent it.
+    text: v.optional(v.string()),
+    system: v.optional(v.boolean()),
     attemptedAt: v.optional(v.number()), // set just before it is handed to the SMS company
     nextCheckAt: v.optional(v.number()), // when to next ask the SMS company if it was delivered
     createdAt: v.number(),
@@ -1118,6 +1122,30 @@ export default defineSchema({
     .index("by_batchId_and_status", ["batchId", "status"])
     .index("by_providerMessageId", ["providerMessageId"])
     .index("by_createdAt", ["createdAt"]),
+
+  // One row per Promo SMS the admin sent (or test sent). The batch holds the sending results.
+  promoSends: defineTable({
+    requestId: v.string(),
+    batchId: v.id("smsBatches"),
+    message: v.string(),
+    sentBy: v.string(),
+    isTest: v.boolean(),
+    recipientUserIds: v.array(v.id("users")), // kept to count who came back
+    createdAt: v.number(),
+  })
+    .index("by_requestId", ["requestId"])
+    .index("by_createdAt", ["createdAt"]),
+
+  // One row per number that was ever sent a promo. token = its stop link; stoppedAt = don't send.
+  promoStops: defineTable({
+    phone: v.string(),
+    token: v.string(),
+    stoppedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_phone", ["phone"])
+    .index("by_token", ["token"])
+    .index("by_stoppedAt", ["stoppedAt"]),
 
   // A user's own SMS provider account (Bytewave / TextSMS). The app only ever sees maskedKey.
   smsProviders: defineTable({
