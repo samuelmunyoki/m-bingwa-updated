@@ -1131,6 +1131,8 @@ export default defineSchema({
     sentBy: v.string(),
     isTest: v.boolean(),
     recipientUserIds: v.array(v.id("users")), // kept to count who came back
+    retriedAt: v.optional(v.number()), // its failed numbers were sent again
+    retryOf: v.optional(v.id("promoSends")), // this send is that second attempt
     createdAt: v.number(),
   })
     .index("by_requestId", ["requestId"])
