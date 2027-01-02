@@ -1136,6 +1136,12 @@ export default defineSchema({
     .index("by_requestId", ["requestId"])
     .index("by_createdAt", ["createdAt"]),
 
+  // A single row: the message the admins saved for next time.
+  promoSettings: defineTable({
+    savedMessage: v.string(),
+    updatedAt: v.number(),
+  }),
+
   // One row per number that was ever sent a promo. token = its stop link; stoppedAt = don't send.
   promoStops: defineTable({
     phone: v.string(),
