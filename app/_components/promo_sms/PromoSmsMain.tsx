@@ -23,6 +23,27 @@ const heading = "font-semibold text-neutral-700 dark:text-neutral-200";
 const when = (ms: number) =>
   new Date(ms).toLocaleString("en-GB", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" });
 
+type Which = "delivered" | "failed" | "waiting";
+
+function SendNumbers({ sendId, which }: { sendId: Id<"promoSends">; which: Which }) {
+  const rows = useQuery(api.features.promoSms.getSendNumbers, { sendId, which });
+  if (!rows) return <p className="text-sm text-neutral-400">Loading...</p>;
+  if (rows.length === 0) return <p className="text-sm text-neutral-400">No numbers to show. They are kept for 90 days.</p>;
+  return (
+    <div className="max-h-72 overflow-y-auto divide-y divide-neutral-200 dark:divide-neutral-700 rounded-md bg-neutral-50 dark:bg-neutral-800/50 px-2">
+      {rows.map((r) => (
+        <div key={r.phone} className="py-1.5">
+          <div className="flex justify-between gap-2">
+            <span className="flex-1 truncate text-neutral-700 dark:text-neutral-200">{r.name || "No name"}</span>
+            <span className="text-neutral-500 tabular-nums">{r.phone}</span>
+          </div>
+          {r.note && <p className="text-xs text-neutral-500">{r.note}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function PromoSmsMain() {
   const { isAuthenticated } = useConvexAuth();
   const data = useQuery(api.features.promoSms.getOverview, isAuthenticated ? {} : "skip");
@@ -31,7 +52,13 @@ export default function PromoSmsMain() {
   const stopSend = useMutation(api.features.promoSms.stopSend);
   const setStopped = useMutation(api.features.promoSms.setStopped);
 
-  const [message, setMessage] = useState(DEFAULT_MESSAGE);
+  const saveMessage = useMutation(api.features.promoSms.saveMessage);
+
+  // null until the admin types or picks a message; until then the box shows the saved one.
+  const [draft, setMessage] = useState<string | null>(null);
+  const saved = data?.savedMessage ?? null;
+  const message = draft ?? saved ?? DEFAULT_MESSAGE;
+  const [openList, setOpenList] = useState<{ id: string; which: Which } | null>(null);
   const [testPhone, setTestPhone] = useState<string | null>(null);
   const [blockPhone, setBlockPhone] = useState("");
   const [showList, setShowList] = useState(false);
@@ -43,7 +70,7 @@ export default function PromoSmsMain() {
 
   const parts = partsFor(message.trim() + STOP_LINE);
   const tooLong = parts > MAX_PARTS;
-  const canSend = !!message.trim() && !tooLong && !busy;
+  const canSend = !!data && !!message.trim() && !tooLong && !busy;
   const phone = testPhone ?? data?.myPhone ?? "";
   const lastReal = data?.history.find((h) => !h.isTest);
   const term = search.trim().toLowerCase();
@@ -136,11 +163,38 @@ export default function PromoSmsMain() {
               {parts === 1 ? "" : "s"} each
             </p>
             {tooLong && <p className="text-sm text-red-600 font-medium">This message is too long.</p>}
-            {message !== DEFAULT_MESSAGE && (
-              <button className="text-xs text-blue-600 underline" onClick={() => setMessage(DEFAULT_MESSAGE)}>
-                Bring back the default message
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!canSend || message.trim() === saved}
+                onClick={() => run(() => saveMessage({ message }), "Message saved.")}
+              >
+                {message.trim() === saved ? "Saved" : "Save message"}
+              </Button>
+              {message !== DEFAULT_MESSAGE && (
+                <button
+                  className="text-xs text-blue-600 underline"
+                  onClick={() => {
+                    setMessage(DEFAULT_MESSAGE);
+                    setRequestId(null);
+                  }}
+                >
+                  Use original message
+                </button>
+              )}
+              {saved !== null && message.trim() !== saved && (
+                <button
+                  className="text-xs text-blue-600 underline"
+                  onClick={() => {
+                    setMessage(saved);
+                    setRequestId(null);
+                  }}
+                >
+                  Use my saved message
+                </button>
+              )}
+            </div>
           </section>
 
           <section className={box}>
@@ -183,7 +237,14 @@ export default function PromoSmsMain() {
               </div>
             </section>
           ) : (
-            <Button disabled={!canSend || !data?.willReceive} onClick={() => setRequestId(crypto.randomUUID())}>
+            <Button
+              disabled={!canSend || !data?.willReceive}
+              onClick={() => {
+                // Hold the text still, so another admin saving cannot change it before "Yes, send".
+                setMessage(message);
+                setRequestId(crypto.randomUUID());
+              }}
+            >
               Review and send
             </Button>
           )}
@@ -214,7 +275,29 @@ export default function PromoSmsMain() {
                   </div>
                   <p className="text-neutral-700 dark:text-neutral-200 whitespace-pre-wrap break-words">{h.message}</p>
                   <p className="text-xs text-neutral-500">
-                    {count(h.recipients)} sent to · {count(h.delivered)} delivered · {count(h.failed)} failed
+                    {count(h.recipients)} sent to
+                    {(
+                      [
+                        ["delivered", h.delivered, "delivered"],
+                        ["failed", h.failed, "failed"],
+                        ["waiting", Math.max(0, h.recipients - h.delivered - h.failed), "no report yet"],
+                      ] as const
+                    ).map(([which, total, label]) => (
+                      <span key={which}>
+                        {" · "}
+                        <button
+                          className={`underline disabled:no-underline ${
+                            openList?.id === h.id && openList.which === which ? "font-bold" : ""
+                          }`}
+                          disabled={total === 0}
+                          onClick={() =>
+                            setOpenList(openList?.id === h.id && openList.which === which ? null : { id: h.id, which })
+                          }
+                        >
+                          {count(total)} {label}
+                        </button>
+                      </span>
+                    ))}
                     {h.cameBack !== null && (
                       <>
                         {" · "}
@@ -222,6 +305,7 @@ export default function PromoSmsMain() {
                       </>
                     )}
                   </p>
+                  {openList?.id === h.id && <SendNumbers sendId={h.id as Id<"promoSends">} which={openList.which} />}
                 </div>
               );
             })}

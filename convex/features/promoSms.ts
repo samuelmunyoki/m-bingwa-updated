@@ -3,7 +3,7 @@ import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { requireAdmin } from "../adminAuth";
-import { insertPromoBatch, MAX_PARTS, partsFor } from "./smsBatches";
+import { insertPromoBatch, MAX_PARTS, partsFor, REJECTED_PREFIX } from "./smsBatches";
 
 // Promo SMS: an admin sends one message to every user with no access (no active days and no tokens),
 // under the M-Bingwa sender ID. Sending, results and Stop reuse the Bulk SMS machinery.
@@ -103,7 +103,10 @@ export const getOverview = query({
       });
     }
 
+    const settings = await ctx.db.query("promoSettings").first();
+
     return {
+      savedMessage: settings?.savedMessage ?? null,
       noAccess,
       willReceive: list.length,
       recipients: list
@@ -114,6 +117,69 @@ export const getOverview = query({
       stopped: stopped.map((s) => ({ phone: s.phone, stoppedAt: s.stoppedAt ?? 0 })),
       history,
     };
+  },
+});
+
+export const saveMessage = mutation({
+  args: { message: v.string() },
+  handler: async (ctx, args): Promise<{ ok: boolean; error?: string }> => {
+    await requireAdmin(ctx);
+    const message = args.message.trim();
+    if (!message) return { ok: false, error: "Type a message first." };
+    if (partsFor(withStopLine(message, "XXXXXXXX")) > MAX_PARTS) {
+      return { ok: false, error: `Message is too long. The most is ${MAX_PARTS} SMS parts.` };
+    }
+    const row = await ctx.db.query("promoSettings").first();
+    if (row) await ctx.db.patch(row._id, { savedMessage: message, updatedAt: Date.now() });
+    else await ctx.db.insert("promoSettings", { savedMessage: message, updatedAt: Date.now() });
+    return { ok: true };
+  },
+});
+
+// The numbers behind one History count. Per-number rows are deleted after 90 days.
+export const getSendNumbers = query({
+  args: {
+    sendId: v.id("promoSends"),
+    which: v.union(v.literal("delivered"), v.literal("failed"), v.literal("waiting")),
+  },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const send = await ctx.db.get(args.sendId);
+    if (!send) return [];
+
+    const names = new Map<string, string>();
+    for (const id of send.recipientUserIds) {
+      const u = await ctx.db.get(id);
+      const phone = cleanPhone(u?.phoneNumber ?? "");
+      if (phone) names.set(phone, u?.name ?? "");
+    }
+
+    const statuses =
+      args.which === "delivered"
+        ? (["DELIVERED"] as const)
+        : args.which === "failed"
+          ? (["FAILED"] as const)
+          : (["SENT", "PENDING"] as const);
+    const out: { name: string; phone: string; note: string }[] = [];
+    for (const status of statuses) {
+      const rows = await ctx.db
+        .query("smsBatchMessages")
+        .withIndex("by_batchId_and_status", (q) => q.eq("batchId", send.batchId).eq("status", status))
+        .collect();
+      for (const m of rows) {
+        out.push({
+          name: names.get(m.phone) ?? "",
+          phone: m.phone,
+          note:
+            status === "FAILED"
+              ? (m.failureReason ?? "Not delivered").replace(REJECTED_PREFIX, "")
+              : status === "PENDING"
+                ? "Not sent yet"
+                : "",
+        });
+      }
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
   },
 });
 
