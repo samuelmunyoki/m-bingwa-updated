@@ -89,6 +89,8 @@ export const getOverview = query({
         createdAt: s.createdAt,
         message: s.message,
         isTest: s.isTest,
+        isResend: !!s.retryOf,
+        retriedAt: s.retriedAt ?? null,
         status: batch?.status ?? "COMPLETED",
         recipients: batch?.recipients ?? 0,
         delivered: batch?.delivered ?? 0,
@@ -252,18 +254,83 @@ export const sendTest = mutation({
   },
 });
 
+const STILL_SENDING = "A promo is still sending. Wait for it to finish or stop it.";
+
+const stillSending = async (ctx: MutationCtx, requestId: string) => {
+  const recent = await ctx.db.query("promoSends").withIndex("by_createdAt").order("desc").take(HISTORY_LIMIT);
+  for (const s of recent) {
+    if (s.isTest || s.requestId === requestId) continue;
+    const batch = await ctx.db.get(s.batchId);
+    if (batch && (batch.status === "QUEUED" || batch.status === "SENDING")) return true;
+  }
+  return false;
+};
+
+// The failed numbers of one send that should still get it: still no access, not suspended or stopped.
+const failedRecipients = async (ctx: QueryCtx, send: Doc<"promoSends">) => {
+  const rows = await ctx.db
+    .query("smsBatchMessages")
+    .withIndex("by_batchId_and_status", (q) => q.eq("batchId", send.batchId).eq("status", "FAILED"))
+    .collect();
+  const failed = new Set(rows.map((m) => m.phone));
+  const users = await ctx.db.query("users").collect();
+  const stopped = new Set((await stoppedRows(ctx)).map((s) => s.phone));
+  return pickRecipients(users, stopped).list.filter((r) => failed.has(r.phone));
+};
+
+// How many "Send again to failed" would reach now.
+export const getResendCount = query({
+  args: { sendId: v.id("promoSends") },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const send = await ctx.db.get(args.sendId);
+    return send ? (await failedRecipients(ctx, send)).length : 0;
+  },
+});
+
+export const resendFailed = mutation({
+  args: { sendId: v.id("promoSends"), requestId: v.string() },
+  handler: async (ctx, args): Promise<SendResult> => {
+    await requireAdmin(ctx);
+    const send = await ctx.db.get(args.sendId);
+    if (!send || send.isTest) return { ok: false, error: "Not found." };
+
+    // The same tap sent twice.
+    const existing = await ctx.db
+      .query("promoSends")
+      .withIndex("by_requestId", (q) => q.eq("requestId", args.requestId))
+      .first();
+    if (existing) return { ok: true, recipients: existing.recipientUserIds.length };
+
+    // One resend per card: anything that fails again is resent from the newer card.
+    if (send.retriedAt) return { ok: false, error: "Its failed numbers were already sent again." };
+    const batch = await ctx.db.get(send.batchId);
+    if (batch && (batch.status === "QUEUED" || batch.status === "SENDING")) return { ok: false, error: STILL_SENDING };
+    if (await stillSending(ctx, args.requestId)) return { ok: false, error: STILL_SENDING };
+
+    const result = await startSend(
+      ctx,
+      { message: send.message, requestId: args.requestId },
+      await failedRecipients(ctx, send),
+      false
+    );
+    if (result.ok) {
+      const created = await ctx.db
+        .query("promoSends")
+        .withIndex("by_requestId", (q) => q.eq("requestId", args.requestId))
+        .first();
+      if (created) await ctx.db.patch(created._id, { retryOf: send._id });
+      await ctx.db.patch(send._id, { retriedAt: Date.now() });
+    }
+    return result;
+  },
+});
+
 export const sendToNoAccess = mutation({
   args: { message: v.string(), requestId: v.string() },
   handler: async (ctx, args): Promise<SendResult> => {
     await requireAdmin(ctx);
-    const recent = await ctx.db.query("promoSends").withIndex("by_createdAt").order("desc").take(HISTORY_LIMIT);
-    for (const s of recent) {
-      if (s.isTest || s.requestId === args.requestId) continue;
-      const batch = await ctx.db.get(s.batchId);
-      if (batch && (batch.status === "QUEUED" || batch.status === "SENDING")) {
-        return { ok: false, error: "A promo is still sending. Wait for it to finish or stop it." };
-      }
-    }
+    if (await stillSending(ctx, args.requestId)) return { ok: false, error: STILL_SENDING };
     const users = await ctx.db.query("users").collect();
     const stopped = new Set((await stoppedRows(ctx)).map((s) => s.phone));
     return await startSend(ctx, args, pickRecipients(users, stopped).list, false);
